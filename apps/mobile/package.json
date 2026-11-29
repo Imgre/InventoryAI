@@ -1,0 +1,16 @@
+{
+  "name": "@inventoryai/mobile",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:offline": "vitest run src/offline/*.test.ts",
+    "test:offline:watch": "vitest src/offline/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.2.4"
+  }
+}

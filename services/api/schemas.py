@@ -1,0 +1,157 @@
+import re
+from datetime import UTC, datetime
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    model_validator,
+)
+
+Role = Literal["admin", "inspector", "reviewer"]
+Category = Literal[
+    "chair", "table", "monitor", "computer", "projector", "printer", "other"
+]
+AssignmentStatus = Literal["assigned", "in_progress", "submitted", "reviewed"]
+CaptureStatus = Literal["queued", "processing", "completed", "failed"]
+NonEmpty = Annotated[str, Field(min_length=1)]
+Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class DTO(BaseModel):
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+
+class Login(DTO):
+    username: Annotated[str, Field(min_length=1, max_length=255)]
+    password: Annotated[str, Field(min_length=1, max_length=1024)]
+
+
+class Token(DTO):
+    access_token: NonEmpty
+    token_type: Literal["bearer"] = "bearer"
+    expires_in: Annotated[int, Field(ge=1)]
+
+
+class User(DTO):
+    id: UUID
+    username: NonEmpty
+    role: Role
+
+
+class CreateAssignment(DTO):
+    campaign_id: UUID
+    room_id: UUID
+    user_id: UUID
+
+
+class Assignment(CreateAssignment):
+    id: UUID
+    room_label: NonEmpty
+    status: AssignmentStatus
+
+
+class Asset(DTO):
+    id: UUID
+    inventory_number: NonEmpty
+    category: Category
+    name: NonEmpty
+    model: str | None
+    serial_number: str | None
+    room_id: UUID
+    photo_ids: list[UUID]
+
+
+class Group(DTO):
+    id: UUID
+    category: Category
+    name: NonEmpty
+    expected_quantity: Annotated[int, Field(ge=0)]
+    unit: NonEmpty
+    room_id: UUID
+
+
+class Challenge(DTO):
+    code: NonEmpty
+    issued_at_server: datetime
+    valid_from: datetime
+    valid_until: datetime
+
+
+class Snapshot(DTO):
+    assignment_id: UUID
+    snapshot_version: Annotated[int, Field(ge=1)]
+    room_id: UUID
+    assets: list[Asset]
+    low_value_groups: list[Group]
+    challenge: Challenge | None
+
+
+def parse_client_time(value: object) -> object:
+    if not isinstance(value, str) or not re.fullmatch(
+        r"\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:[Zz]|[+-]\d{2}:\d{2})",
+        value,
+    ):
+        raise ValueError("An ISO 8601 timestamp with timezone is required")
+    return value
+
+
+class CaptureUpload(DTO):
+    assignment_id: UUID
+    client_capture_id: UUID
+    sha256: Sha256
+    captured_at_client: (
+        Annotated[AwareDatetime, BeforeValidator(parse_client_time)] | None
+    ) = None
+    latitude: Annotated[float, Field(ge=-90, le=90, allow_inf_nan=False)] | None = None
+    longitude: Annotated[float, Field(ge=-180, le=180, allow_inf_nan=False)] | None = (
+        None
+    )
+    accuracy_m: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
+
+    @model_validator(mode="after")
+    def validate_metadata(self) -> "CaptureUpload":
+        supplied = self.model_fields_set
+        coordinates = {"latitude", "longitude", "accuracy_m"}
+        if supplied & coordinates and not coordinates <= supplied:
+            raise ValueError(
+                "latitude, longitude and accuracy_m must be supplied together"
+            )
+        if self.captured_at_client is not None:
+            try:
+                self.captured_at_client = self.captured_at_client.astimezone(UTC)
+            except OverflowError:
+                raise ValueError(
+                    "Client timestamp is outside the supported range"
+                ) from None
+        return self
+
+
+class CaptureReceipt(DTO):
+    id: UUID
+    client_capture_id: UUID
+    assignment_id: UUID
+    sha256: Sha256
+    received_at_server: datetime
+    status: CaptureStatus
+
+
+class AuditEvent(DTO):
+    id: UUID
+    event_type: NonEmpty
+    actor_id: UUID | None
+    created_at_server: datetime
+    payload: dict
+
+
+class History(DTO):
+    assignment_id: UUID
+    events: list[AuditEvent]
+
+
+class Health(DTO):
+    status: Literal["ok"] = "ok"

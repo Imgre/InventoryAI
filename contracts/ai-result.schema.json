@@ -1,0 +1,455 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://inventory.local/contracts/ai-result.schema.json",
+  "title": "Inventory AI result v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "analysis_run_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "assignment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "model_versions": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "capture_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "detections": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/detection"
+      }
+    },
+    "hypotheses": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/hypothesis"
+      }
+    },
+    "counts": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/count"
+      }
+    },
+    "photo_verifications": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/verification"
+      }
+    },
+    "warnings": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "created_at_server": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "required": [
+    "schema_version",
+    "analysis_run_id",
+    "assignment_id",
+    "model_versions",
+    "capture_ids",
+    "detections",
+    "hypotheses",
+    "counts",
+    "photo_verifications",
+    "warnings",
+    "created_at_server"
+  ],
+  "$defs": {
+    "bbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "detection": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "detection_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "capture_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "chair",
+            "table",
+            "monitor",
+            "computer",
+            "projector",
+            "printer",
+            "other"
+          ]
+        },
+        "bbox": {
+          "$ref": "#/$defs/bbox"
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "detection_id",
+        "capture_id",
+        "category",
+        "bbox",
+        "confidence"
+      ]
+    },
+    "candidate": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "asset_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "basis": {
+          "type": "string",
+          "enum": [
+            "inventory_number",
+            "serial_number",
+            "visual_similarity",
+            "category_context"
+          ]
+        },
+        "score": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "asset_id",
+        "basis",
+        "score"
+      ]
+    },
+    "defect": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defect_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "scratch",
+            "crack",
+            "dent",
+            "broken_part",
+            "other",
+            "uncertain"
+          ]
+        },
+        "capture_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "bbox": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/bbox"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "defect_id",
+        "category",
+        "capture_id",
+        "bbox",
+        "confidence",
+        "comment"
+      ]
+    },
+    "hypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "hypothesis_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "detection_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "chair",
+            "table",
+            "monitor",
+            "computer",
+            "projector",
+            "printer",
+            "other"
+          ]
+        },
+        "recognition_status": {
+          "type": "string",
+          "enum": [
+            "suggested",
+            "ambiguous",
+            "unknown"
+          ]
+        },
+        "candidate_assets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/candidate"
+          }
+        },
+        "observed_code": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "defects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/defect"
+          }
+        }
+      },
+      "required": [
+        "hypothesis_id",
+        "detection_ids",
+        "category",
+        "recognition_status",
+        "candidate_assets",
+        "observed_code",
+        "needs_review",
+        "defects"
+      ]
+    },
+    "count": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "group_id": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uuid"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "chair",
+            "table",
+            "monitor",
+            "computer",
+            "projector",
+            "printer",
+            "other"
+          ]
+        },
+        "estimated_quantity": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hypothesis_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "uniqueItems": true
+        },
+        "needs_review": {
+          "type": "boolean"
+        },
+        "comment": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "group_id",
+        "category",
+        "estimated_quantity",
+        "hypothesis_ids",
+        "needs_review",
+        "comment"
+      ]
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "capture_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "challenge_status": {
+          "type": "string",
+          "enum": [
+            "matched",
+            "missing",
+            "mismatch",
+            "unreadable"
+          ]
+        },
+        "time_window_status": {
+          "type": "string",
+          "enum": [
+            "client_reported_inside",
+            "client_reported_outside",
+            "unknown"
+          ]
+        },
+        "location_status": {
+          "type": "string",
+          "enum": [
+            "client_reported_inside",
+            "client_reported_outside",
+            "unknown"
+          ]
+        },
+        "duplicate_status": {
+          "type": "string",
+          "enum": [
+            "exact_match",
+            "possible_match",
+            "no_match",
+            "not_checked"
+          ]
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "requires_review": {
+          "type": "boolean"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "capture_id",
+        "challenge_status",
+        "time_window_status",
+        "location_status",
+        "duplicate_status",
+        "sha256",
+        "requires_review",
+        "warnings"
+      ]
+    }
+  }
+}

@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0.0",
+  "analysis_run_id": "00000000-0000-4000-8000-000000000001",
+  "assignment_id": "00000000-0000-4000-8000-000000000002",
+  "model_versions": {
+    "detector": "mock-1",
+    "recognition": "mock-1",
+    "verification": "mock-1"
+  },
+  "capture_ids": [
+    "00000000-0000-4000-8000-000000000003",
+    "00000000-0000-4000-8000-000000000004"
+  ],
+  "detections": [
+    {
+      "detection_id": "00000000-0000-4000-8000-000000000005",
+      "capture_id": "00000000-0000-4000-8000-000000000003",
+      "category": "chair",
+      "bbox": {
+        "x": 0.1,
+        "y": 0.2,
+        "width": 0.3,
+        "height": 0.4
+      },
+      "confidence": 0.8
+    },
+    {
+      "detection_id": "00000000-0000-4000-8000-000000000006",
+      "capture_id": "00000000-0000-4000-8000-000000000004",
+      "category": "chair",
+      "bbox": {
+        "x": 0.1,
+        "y": 0.2,
+        "width": 0.3,
+        "height": 0.4
+      },
+      "confidence": 0.8
+    }
+  ],
+  "hypotheses": [
+    {
+      "hypothesis_id": "00000000-0000-4000-8000-000000000007",
+      "detection_ids": [
+        "00000000-0000-4000-8000-000000000005",
+        "00000000-0000-4000-8000-000000000006"
+      ],
+      "category": "chair",
+      "recognition_status": "unknown",
+      "candidate_assets": [],
+      "observed_code": null,
+      "needs_review": true,
+      "defects": []
+    }
+  ],
+  "counts": [
+    {
+      "group_id": "00000000-0000-4000-8000-000000000008",
+      "category": "chair",
+      "estimated_quantity": 1,
+      "hypothesis_ids": [
+        "00000000-0000-4000-8000-000000000007"
+      ],
+      "needs_review": true,
+      "comment": "Два кадра, предположительно один стул; требуется проверка."
+    }
+  ],
+  "photo_verifications": [
+    {
+      "capture_id": "00000000-0000-4000-8000-000000000003",
+      "challenge_status": "matched",
+      "time_window_status": "unknown",
+      "location_status": "unknown",
+      "duplicate_status": "not_checked",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "requires_review": true,
+      "warnings": [
+        "Время и место не доказаны."
+      ]
+    },
+    {
+      "capture_id": "00000000-0000-4000-8000-000000000004",
+      "challenge_status": "matched",
+      "time_window_status": "unknown",
+      "location_status": "unknown",
+      "duplicate_status": "not_checked",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444",
+      "requires_review": true,
+      "warnings": [
+        "Время и место не доказаны."
+      ]
+    }
+  ],
+  "warnings": [
+    "Демонстрационные данные, не результат реального инференса."
+  ],
+  "created_at_server": "2026-11-29T12:00:00Z"
+}

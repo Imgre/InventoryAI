@@ -1,0 +1,1568 @@
+openapi: 3.1.0
+info:
+  title: Inventory Photoverification API
+  version: 1.0.0
+  description: MVP REST contract. All dates UTC; client timestamps and locations are untrusted evidence. All mutating
+    inspector events require stable client UUIDs.
+servers:
+- url: https://inventory.local
+security:
+- bearerAuth: []
+paths:
+  /api/v1/auth/login:
+    post:
+      operationId: login
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Token'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+  /api/v1/me:
+    get:
+      operationId: getMe
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/assignments:
+    get:
+      operationId: listAssignments
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Assignment'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    post:
+      operationId: createAssignment
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAssignment'
+  /api/v1/assignments/{id}/snapshot:
+    get:
+      operationId: getSnapshot
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Snapshot'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+  /api/v1/captures:
+    post:
+      operationId: uploadCapture
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureReceipt'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CaptureReceipt'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '413':
+          description: Too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '415':
+          description: Unsupported media type
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CaptureUpload'
+  /api/v1/observations/scans:
+    post:
+      operationId: recordScan
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Scan'
+  /api/v1/observations/counts:
+    post:
+      operationId: recordCount
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CountObservation'
+  /api/v1/findings:
+    post:
+      operationId: recordFinding
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Finding'
+  /api/v1/assignments/{id}/analysis:
+    get:
+      operationId: getAnalysis
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/AiResult'
+                - $ref: '#/components/schemas/AnalysisFailed'
+        '202':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisPending'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+  /api/v1/confirmations:
+    post:
+      operationId: recordConfirmation
+      responses:
+        '201':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Receipt'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Confirmation'
+  /api/v1/assignments/{id}/submit:
+    post:
+      operationId: submitAssignment
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Submit'
+  /api/v1/assignments/{id}/review:
+    post:
+      operationId: reviewAssignment
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Assignment'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Review'
+  /api/v1/assignments/{id}/history:
+    get:
+      operationId: getHistory
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/History'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id001
+  /api/v1/health:
+    get:
+      operationId: health
+      description: Checks availability with a valid Bearer token.
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '400':
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: Unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/photos/{id}:
+    get:
+      operationId: getPhoto
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Original or reference image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              enum:
+              - BAD_REQUEST
+              - UNAUTHORIZED
+              - FORBIDDEN
+              - NOT_FOUND
+              - CONFLICT
+              - VALIDATION_ERROR
+              - TOO_LARGE
+              - UNSUPPORTED_MEDIA_TYPE
+              - SERVER_ERROR
+              - UNAVAILABLE
+            message: &id003
+              type: string
+            details:
+              type: object
+              properties:
+                request_id:
+                  type: string
+                  format: uuid
+                  description: Identifier for finding the request in server logs.
+                fields:
+                  type: array
+                  items:
+                    type: string
+                  description: Invalid request fields, when available.
+          required:
+          - code
+          - message
+          - details
+      required:
+      - error
+    User:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        username: &id002
+          type: string
+          minLength: 1
+        role:
+          type: string
+          enum:
+          - admin
+          - inspector
+          - reviewer
+      required:
+      - id
+      - username
+      - role
+    Login:
+      type: object
+      additionalProperties: false
+      properties:
+        username: *id002
+        password: *id002
+      required:
+      - username
+      - password
+    Token:
+      type: object
+      additionalProperties: false
+      properties:
+        access_token: *id002
+        token_type:
+          const: bearer
+        expires_in:
+          type: integer
+          minimum: 1
+      required:
+      - access_token
+      - token_type
+      - expires_in
+    Assignment:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        campaign_id: *id001
+        room_id: *id001
+        user_id: *id001
+        room_label: *id002
+        status:
+          type: string
+          enum:
+          - assigned
+          - in_progress
+          - submitted
+          - reviewed
+      required:
+      - id
+      - campaign_id
+      - room_id
+      - user_id
+      - room_label
+      - status
+    Asset:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        inventory_number: *id002
+        category: &id004
+          type: string
+          enum:
+          - chair
+          - table
+          - monitor
+          - computer
+          - projector
+          - printer
+          - other
+        name: *id002
+        model:
+          anyOf:
+          - *id003
+          - type: 'null'
+        serial_number:
+          anyOf:
+          - *id003
+          - type: 'null'
+        room_id: *id001
+        photo_ids:
+          type: array
+          items: *id001
+      required:
+      - id
+      - inventory_number
+      - category
+      - name
+      - model
+      - serial_number
+      - room_id
+      - photo_ids
+    Group:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        category: *id004
+        name: *id002
+        expected_quantity: &id008
+          type: integer
+          minimum: 0
+        unit: *id002
+        room_id: *id001
+      required:
+      - id
+      - category
+      - name
+      - expected_quantity
+      - unit
+      - room_id
+    Challenge:
+      type: object
+      additionalProperties: false
+      properties:
+        code: *id002
+        issued_at_server: &id005
+          type: string
+          format: date-time
+        valid_from: *id005
+        valid_until: *id005
+      required:
+      - code
+      - issued_at_server
+      - valid_from
+      - valid_until
+    Snapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        snapshot_version:
+          type: integer
+          minimum: 1
+        room_id: *id001
+        assets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Asset'
+        low_value_groups:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+        challenge:
+          anyOf:
+          - $ref: '#/components/schemas/Challenge'
+          - type: 'null'
+      required:
+      - assignment_id
+      - snapshot_version
+      - room_id
+      - assets
+      - low_value_groups
+      - challenge
+    CaptureUpload:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        client_capture_id: *id001
+        file:
+          type: string
+          format: binary
+        sha256: &id006
+          type: string
+          pattern: ^[0-9a-f]{64}$
+        captured_at_client: *id005
+        latitude:
+          type: number
+          minimum: -90
+          maximum: 90
+        longitude:
+          type: number
+          minimum: -180
+          maximum: 180
+        accuracy_m:
+          type: number
+          minimum: 0
+      required:
+      - assignment_id
+      - client_capture_id
+      - file
+      - sha256
+    CaptureReceipt:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        client_capture_id: *id001
+        assignment_id: *id001
+        sha256: *id006
+        received_at_server: *id005
+        status:
+          type: string
+          enum:
+          - queued
+          - processing
+          - completed
+          - failed
+      required:
+      - id
+      - client_capture_id
+      - assignment_id
+      - sha256
+      - received_at_server
+      - status
+    Scan:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        client_event_id: *id001
+        created_at_client: &id007
+          anyOf:
+          - *id005
+          - type: 'null'
+        capture_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        code: *id002
+        code_type:
+          type: string
+          enum:
+          - qr
+          - barcode
+          - ocr
+          - manual
+      required:
+      - assignment_id
+      - client_event_id
+      - created_at_client
+      - capture_id
+      - code
+      - code_type
+    CountObservation:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        client_event_id: *id001
+        created_at_client: *id007
+        group_id: *id001
+        quantity: *id008
+        capture_ids:
+          type: array
+          items: *id001
+        comment: *id003
+      required:
+      - assignment_id
+      - client_event_id
+      - created_at_client
+      - group_id
+      - quantity
+      - capture_ids
+      - comment
+    Finding:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        client_event_id: *id001
+        created_at_client: *id007
+        capture_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        kind:
+          type: string
+          enum:
+          - extra
+          - other_room
+          - unidentified
+        asset_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        comment: *id003
+      required:
+      - assignment_id
+      - client_event_id
+      - created_at_client
+      - capture_id
+      - kind
+      - asset_id
+      - comment
+    Confirmation:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        client_event_id: *id001
+        created_at_client: *id007
+        target_type:
+          type: string
+          enum:
+          - asset
+          - group
+          - hypothesis
+          - finding
+        target_id: *id001
+        analysis_run_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        decision:
+          type: string
+          enum:
+          - present
+          - not_present
+          - uncertain
+          - not_checked
+        quantity:
+          anyOf:
+          - *id008
+          - type: 'null'
+        comment: *id003
+        defects:
+          type: array
+          items:
+            type: string
+            enum:
+            - scratch
+            - crack
+            - dent
+            - broken_part
+            - other
+            - uncertain
+      required:
+      - assignment_id
+      - client_event_id
+      - created_at_client
+      - target_type
+      - target_id
+      - analysis_run_id
+      - decision
+      - quantity
+      - comment
+      - defects
+    Receipt:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        client_event_id: *id001
+        assignment_id: *id001
+        created_at_server: *id005
+      required:
+      - id
+      - client_event_id
+      - assignment_id
+      - created_at_server
+    Submit:
+      type: object
+      additionalProperties: false
+      properties:
+        client_event_id: *id001
+        comment: *id003
+      required:
+      - client_event_id
+      - comment
+    AnalysisPending:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        status:
+          type: string
+          enum:
+          - queued
+          - processing
+        analysis_run_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+      required:
+      - assignment_id
+      - status
+      - analysis_run_id
+    AnalysisFailed:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        status:
+          const: failed
+        analysis_run_id:
+          anyOf:
+          - *id001
+          - type: 'null'
+        message: *id003
+      required:
+      - assignment_id
+      - status
+      - analysis_run_id
+      - message
+    Health:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          const: ok
+      required:
+      - status
+    AiResult:
+      $ref: ./ai-result.schema.json
+    Review:
+      type: object
+      additionalProperties: false
+      properties:
+        client_event_id: *id001
+        comment: *id003
+      required:
+      - client_event_id
+      - comment
+    CreateAssignment:
+      type: object
+      additionalProperties: false
+      properties:
+        campaign_id: *id001
+        room_id: *id001
+        user_id: *id001
+      required:
+      - campaign_id
+      - room_id
+      - user_id
+    History:
+      type: object
+      additionalProperties: false
+      properties:
+        assignment_id: *id001
+        events:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            properties:
+              id: *id001
+              event_type: *id002
+              actor_id:
+                anyOf:
+                - *id001
+                - type: 'null'
+              created_at_server: *id005
+              payload:
+                type: object
+            required:
+            - id
+            - event_type
+            - actor_id
+            - created_at_server
+            - payload
+      required:
+      - assignment_id
+      - events

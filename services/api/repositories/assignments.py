@@ -1,0 +1,71 @@
+from uuid import UUID
+
+from sqlalchemy import Select, select
+from sqlalchemy.orm import Session
+
+from ..models import Assignment, AuditEvent, ExpectedSnapshot
+from ..schemas import User
+
+
+def scope(query: Select, actor: User) -> Select:
+    if actor.role == "inspector":
+        return query.where(Assignment.user_id == actor.id)
+    if actor.role == "reviewer":
+        return query.where(Assignment.status.in_(("submitted", "reviewed")))
+    return query
+
+
+class AssignmentRepository:
+    def __init__(self, session: Session):
+        self.session = session
+
+    def get(self, id: UUID, *, lock: bool = False) -> Assignment | None:
+        return self.session.get(Assignment, id, with_for_update=lock)
+
+    def list_for(self, actor: User) -> list[Assignment]:
+        return list(
+            self.session.scalars(
+                scope(select(Assignment), actor).order_by(Assignment.id)
+            )
+        )
+
+    def snapshot(self, id: UUID) -> ExpectedSnapshot | None:
+        return self.session.get(ExpectedSnapshot, id)
+
+    def create(self, assignment: Assignment, snapshot: ExpectedSnapshot) -> None:
+        self.session.add(assignment)
+        self.session.flush()
+        self.session.add(snapshot)
+
+    def audit(self, id: UUID, actor_id: UUID, event_type: str, payload: dict) -> None:
+        self.session.add(
+            AuditEvent(
+                entity_id=id, actor_id=actor_id, event_type=event_type, payload=payload
+            )
+        )
+
+    def history(self, id: UUID) -> list[AuditEvent]:
+        return list(
+            self.session.scalars(
+                select(AuditEvent)
+                .where(AuditEvent.entity_id == id)
+                .order_by(AuditEvent.created_at_server, AuditEvent.id)
+            )
+        )
+
+    def allows_reference_photo(
+        self, actor: User, asset_id: UUID, photo_id: UUID
+    ) -> bool:
+        snapshots = self.session.scalars(
+            scope(
+                select(ExpectedSnapshot).join(
+                    Assignment, Assignment.id == ExpectedSnapshot.assignment_id
+                ),
+                actor,
+            )
+        )
+        return any(
+            asset["id"] == str(asset_id) and str(photo_id) in asset["photo_ids"]
+            for snapshot in snapshots
+            for asset in snapshot.assets
+        )

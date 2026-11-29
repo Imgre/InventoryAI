@@ -8,14 +8,18 @@ from jsonschema import Draft202012Validator, FormatChecker
 
 root = Path(__file__).resolve().parents[2]
 contract = root / 'contracts'
-schema = json.loads((contract / 'ai-result.schema.json').read_text())
-example = json.loads((contract / 'examples/ai-result.example.json').read_text())
-api = yaml.safe_load((contract / 'openapi.yaml').read_text())
+schema = json.loads((contract / 'ai-result.schema.json').read_text(encoding='utf-8'))
+example = json.loads((contract / 'examples/ai-result.example.json').read_text(encoding='utf-8'))
+api = yaml.safe_load((contract / 'openapi.yaml').read_text(encoding='utf-8'))
 Draft202012Validator.check_schema(schema)
 v = Draft202012Validator(schema, format_checker=FormatChecker())
 v.validate(example)
 assert api['openapi'] == '3.1.0'
 assert all(k.startswith('/api/v1/') for k in api['paths'])
+for path, operations in api['paths'].items():
+    for operation in operations.values():
+        expected = [] if path == '/api/v1/auth/login' else [{'bearerAuth': []}]
+        assert operation.get('security', api['security']) == expected, path
 # Check internal component refs and external JSON Schema file references.
 def check_refs(value):
     if isinstance(value, dict):

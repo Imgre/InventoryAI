@@ -1,0 +1,103 @@
+name: inventory-photoverify
+
+x-api-env: &api-env
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run infra.local_setup}
+  INVENTORY_DATABASE_HOST: db
+  INVENTORY_JWT_PRIVATE_KEY_FILE: /run/keys/jwt.pem
+  INVENTORY_S3_ENDPOINT: http://photos:8333
+  AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Run infra.local_setup}
+  AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Run infra.local_setup}
+
+x-backend-dependencies: &backend-dependencies
+  db:
+    condition: service_healthy
+  photos:
+    condition: service_healthy
+
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: inventory
+      POSTGRES_DB: inventory
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run infra.local_setup}
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "inventory", "-d", "inventory", "-h", "127.0.0.1"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    volumes:
+      - database:/var/lib/postgresql/data
+    networks: [backend]
+
+  photos:
+    image: chrislusf/seaweedfs@sha256:7ca46aeae2f223b37e5d91593c17ab37738eec6df6ab69b48a0487f7643342b9
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Run infra.local_setup}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Run infra.local_setup}
+      S3_BUCKET: inventory-photos
+    volumes:
+      - photos:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [backend]
+
+  migrate:
+    image: &api-image inventory-photoverify-api:local
+    build: &api-build
+      context: ..
+      dockerfile: services/api/Dockerfile
+      target: api
+    environment: *api-env
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["alembic", "-c", "services/api/alembic.ini", "upgrade", "head"]
+    networks: [backend]
+
+  api:
+    image: *api-image
+    build: *api-build
+    environment: *api-env
+    depends_on: &api-dependencies
+      <<: *backend-dependencies
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:${INVENTORY_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - ../.local/jwt.pem:/run/keys/jwt.pem:ro
+      - ../.local/tls-key.pem:/run/tls/key.pem:ro
+      - ../.local/tls-cert.pem:/run/tls/cert.pem:ro
+    networks: [default, backend]
+
+  seed:
+    profiles: [tools]
+    image: *api-image
+    build: *api-build
+    env_file: ../.local/.env
+    environment: *api-env
+    depends_on: *api-dependencies
+    command: ["python", "-m", "services.api.inventory_api.seed"]
+    networks: [backend]
+
+  test:
+    profiles: [test]
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+      target: test
+    environment: *api-env
+    depends_on: *backend-dependencies
+    networks: [backend]
+
+volumes:
+  database:
+  photos:
+
+networks:
+  backend:
+    internal: true

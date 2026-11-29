@@ -1,0 +1,64 @@
+# Локальный API
+
+Первый этап охватывает вход, текущего пользователя, проверку связи, назначения, снимки учётного состава, исходные и эталонные фото и историю назначения. Сохранённые кадры получают статус `queued`. Анализ, сканы, ручные подсчёты, находки, подтверждения, submit и review входят в следующие этапы.
+
+## Запуск
+
+Выполнить из корня репозитория с Python 3.12+ и запущенным Docker. На Windows команды рассчитаны на PowerShell.
+
+```powershell
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r services/api/requirements-dev.txt
+.venv/Scripts/python.exe -m infra.local_setup
+docker compose --env-file .local/.env -f infra/compose.yaml up -d --build
+docker compose --env-file .local/.env -f infra/compose.yaml run --rm seed
+```
+
+На Linux и macOS использовать `.venv/bin/python`. `infra.local_setup` создаёт в игнорируемом каталоге `.local` разные RSA-ключи для TLS и JWT и случайные пароли демоаккаунтов. Повторный вызов сохраняет существующие ключи и пароли. Compose запускает Alembic перед API и публикует HTTPS на `https://localhost:8443`. PostgreSQL и SeaweedFS доступны только внутри сети Compose. Демо-реестр содержит два ОС, восемь учётных стульев и назначение для `demo-inspector`. Тестовые аккаунты из seed предназначены для локального стенда.
+
+## Запросы
+
+```powershell
+$local = Get-Content .local/.env -Raw | ConvertFrom-StringData
+$ca = (Resolve-Path .local/tls-cert.pem).Path
+$base = 'https://localhost:8443/api/v1'
+$body = @{ username = 'demo-inspector'; password = $local.DEMO_INSPECTOR_PASSWORD } | ConvertTo-Json -Compress
+$token = $body | curl.exe -fsS --cacert $ca -H 'Content-Type: application/json' --data-binary '@-' "$base/auth/login" | ConvertFrom-Json
+$auth = "Authorization: Bearer $($token.access_token)"
+
+curl.exe -fsS --cacert $ca -H $auth "$base/health"
+curl.exe -fsS --cacert $ca -H $auth "$base/me"
+$assignments = curl.exe -fsS --cacert $ca -H $auth "$base/assignments" | ConvertFrom-Json
+$id = $assignments[0].id
+curl.exe -fsS --cacert $ca -H $auth "$base/assignments/$id/snapshot"
+```
+
+`/health` отвечает `{"status":"ok"}` с токеном и `401 UNAUTHORIZED` без него. Назначение можно создать с токеном `demo-admin` POST-запросом на `/assignments` с полями `campaign_id`, `room_id` и `user_id` из списка назначений. Успех возвращает `201` и назначение со статусом `assigned`.
+
+Для загрузки подставить путь к своему JPEG. Для PNG заменить MIME-тип на `image/png`.
+
+```powershell
+$file = (Resolve-Path 'photo.jpg').Path
+$clientId = [guid]::NewGuid()
+$sha = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLowerInvariant()
+$receipt = curl.exe -fsS --cacert $ca -H $auth -F "assignment_id=$id" -F "client_capture_id=$clientId" -F "sha256=$sha" -F "file=@$file;type=image/jpeg" "$base/captures" | ConvertFrom-Json
+curl.exe -fsS --cacert $ca -H $auth "$base/photos/$($receipt.id)" -o received.jpg
+curl.exe -fsS --cacert $ca -H $auth "$base/assignments/$id/history"
+```
+
+Первая отправка возвращает `201` и квитанцию со статусом `queued`. Повтор с тем же `client_capture_id` и телом возвращает `200` и тот же серверный ID. Если данные изменились, сервер отвечает `409`. История включает создание назначения и приём каждого уникального кадра.
+
+## Код и проверки
+
+`routes` принимают HTTP-запросы и возвращают DTO из `schemas.py`. `services` проверяют права и выполняют операции через UoW. `repositories` читают и записывают данные через сессию этой операции. UoW выполняет один commit для изменения в PostgreSQL и откатывает незавершённую транзакцию при закрытии сессии. `shared` содержит конфигурацию, время UTC, ошибки и адаптер S3.
+
+`alembic/versions/0001_initial_inventory_and_captures.py` создаёт реестр, назначения, снимки, кадры и аудит. Интеграционные тесты поднимают отдельную схему PostgreSQL и временный S3-бакет для каждого теста.
+
+```powershell
+.venv/Scripts/python.exe tests/contracts/validate_contracts.py
+.venv/Scripts/python.exe -m ruff check services/api shared infra tests/integration
+.venv/Scripts/python.exe -m mypy --ignore-missing-imports services/api/inventory_api shared infra/local_setup.py
+docker compose --env-file .local/.env -f infra/compose.yaml run --build --rm test
+```
+
+Для рабочего сервера нужен сертификат, которому доверяют телефоны. Локальный конфиг использует самоподписанный сертификат и один процесс API с лимитом попыток входа на IP. Решения об окне challenge, доступе контролёра и пределах загрузки описаны в [ADR-0001](../../docs/adr/ADR-0001-api-bootstrap.md).

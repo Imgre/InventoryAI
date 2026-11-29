@@ -957,6 +957,7 @@ paths:
   /api/v1/health:
     get:
       operationId: health
+      description: Checks availability with a valid Bearer token.
       responses:
         '200':
           description: OK
@@ -1012,7 +1013,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
-      security: []
   /api/v1/photos/{id}:
     get:
       operationId: getPhoto

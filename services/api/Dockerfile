@@ -6,8 +6,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY services/api/requirements.txt services/api/requirements.txt
 RUN pip install --no-cache-dir -r services/api/requirements.txt
 
-COPY services/__init__.py services/__init__.py
-COPY services/api services/api
+COPY services services
 COPY shared shared
 USER 10001:10001
 

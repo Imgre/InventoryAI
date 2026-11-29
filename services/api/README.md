@@ -50,21 +50,29 @@ curl.exe -fsS --cacert $ca -H $auth "$base/assignments/$id/history"
 
 ## Код и проверки
 
-В каждом слое модули названы по предмету. Например, загрузка фотографии проходит через `controllers/captures.py`, `services/captures.py` и `repositories/captures.py`. Таблица кадра описана в `models/captures.py`.
+Каждая предметная область имеет собственную папку. В `src/api/` лежат HTTP-маршруты, в `src/service/` — бизнес-логика.
 
 ```text
-services/api/
-├── main.py          # сборка и запуск FastAPI
-├── controllers/     # HTTP-маршруты и зависимости FastAPI
-├── handlers/        # преобразование исключений в ответы API
-├── middleware.py    # лимиты тела запроса и заголовки ответа
-├── services/        # бизнес-правила и проверка прав
-├── repositories/    # запросы SQLAlchemy
-├── models/          # таблицы пользователей, реестра, заданий и кадров
-├── schemas.py       # модели запросов и ответов API
-├── uow.py           # одна сессия и транзакция для репозиториев операции
-├── seed.py          # заполнение демонстрационного реестра
-└── alembic/         # миграции схемы БД
+services/
+├── auth_service/src/
+│   ├── api/auth_router.py
+│   └── service/auth_service.py
+├── assignment_service/src/
+│   ├── api/assignment_router.py
+│   └── service/assignment_service.py
+├── capture_service/src/
+│   ├── api/capture_router.py
+│   └── service/capture_service.py
+└── api/
+    ├── main.py          # подключает три роутера к FastAPI
+    ├── dependencies.py  # сервисы и текущий пользователь для контроллеров
+    ├── handlers/        # сообщения об ошибках и серверные traceback
+    ├── middleware.py    # идентификатор запроса, заголовки и лимиты
+    ├── schemas.py       # DTO публичного API
+    ├── models/          # ORM-модели общей БД
+    ├── repositories/    # запросы SQLAlchemy
+    ├── uow.py           # транзакция бизнес-операции
+    └── alembic/         # миграции
 ```
 
 Общие для сервисов настройки, время UTC, ошибки и адаптер S3 находятся в `shared/` в корне репозитория.
@@ -79,8 +87,8 @@ docker compose --env-file .local/.env -f infra/compose.yaml logs api | Select-St
 
 ```powershell
 .venv/Scripts/python.exe tests/contracts/validate_contracts.py
-.venv/Scripts/python.exe -m ruff check services/api shared infra tests/integration
-.venv/Scripts/python.exe -m mypy --ignore-missing-imports --exclude services/api/alembic/ services/api shared infra/local_setup.py
+.venv/Scripts/python.exe -m ruff check services shared infra tests/integration
+.venv/Scripts/python.exe -m mypy --ignore-missing-imports --exclude services/api/alembic/ services shared infra/local_setup.py
 docker compose --env-file .local/.env -f infra/compose.yaml run --build --rm test
 ```
 

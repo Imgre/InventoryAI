@@ -3,11 +3,8 @@ from datetime import timedelta
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
-from shared.errors import ApiError
-from shared.time import utc_now
-
-from .. import models
-from ..schemas import (
+from services.api import models
+from services.api.schemas import (
     Asset,
     Assignment,
     AuditEvent,
@@ -18,7 +15,9 @@ from ..schemas import (
     Snapshot,
     User,
 )
-from ..uow import UnitOfWork, UoWFactory
+from services.api.uow import UnitOfWork, UoWFactory
+from shared.errors import ApiError
+from shared.time import utc_now
 
 
 def require_assignment(

@@ -6,14 +6,14 @@ from uuid import NAMESPACE_URL, uuid5
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
 
+from services.assignment_service.src.service.assignment_service import AssignmentService
+from services.auth_service.src.service.auth_service import PASSWORD_HASHER
 from shared.config import database_url
 from shared.time import utc_now
 
 from .models import Asset, Assignment, Building, Campaign, LowValueGroup, Room, User
 from .schemas import CreateAssignment
 from .schemas import User as Actor
-from .services.assignments import AssignmentService
-from .services.auth import PASSWORD_HASHER
 from .uow import UnitOfWork
 
 

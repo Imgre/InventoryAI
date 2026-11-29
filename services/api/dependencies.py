@@ -3,12 +3,12 @@ from typing import Annotated
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
+from services.assignment_service.src.service.assignment_service import AssignmentService
+from services.auth_service.src.service.auth_service import AuthService
+from services.capture_service.src.service.capture_service import CaptureService
 from shared.errors import ApiError
 
-from ..schemas import User
-from ..services.assignments import AssignmentService
-from ..services.auth import AuthService
-from ..services.captures import CaptureService
+from .schemas import User
 
 bearer = HTTPBearer(auto_error=False)
 

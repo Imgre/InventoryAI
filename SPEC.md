@@ -91,6 +91,9 @@ inventory-photoverify/
 │     └─ src/offline/           # единственный владелец механизма sync
 ├─ services/
 │  ├─ api/                      # FastAPI, ORM, миграции, REST
+│  ├─ auth_service/src/         # api/ и service/ для входа и проверки токенов
+│  ├─ assignment_service/src/   # api/ и service/ для назначений, снимков и истории
+│  ├─ capture_service/src/      # api/ и service/ для загрузки и выдачи фотографий
 │  ├─ vision/                   # детекция/подсчёт/группировка
 │  ├─ recognition/              # OCR/VLM/поиск совпадений
 │  └─ verification/             # challenge/хеши/дефекты
@@ -106,6 +109,8 @@ inventory-photoverify/
 ```
 
 **Не создавать второй API, вторую схему БД или альтернативный формат ответа ИИ внутри отдельного модуля.** Внешние изменения интерфейсов — сначала PR в `contracts/`, затем реализация.
+
+Три предметных пакета запускаются в составе общего FastAPI-приложения роли Backend + PostgreSQL. [ADR-0002](docs/adr/ADR-0002-backend-packages.md)
 
 ## 5. Основная модель данных
 

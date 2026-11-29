@@ -10,11 +10,10 @@ from argon2.exceptions import InvalidHashError, VerificationError
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPrivateKey
 from cryptography.hazmat.primitives.serialization import load_pem_private_key
 
+from services.api.schemas import Login, Token, User
+from services.api.uow import UoWFactory
 from shared.errors import ApiError
 from shared.time import utc_now
-
-from ..schemas import Login, Token, User
-from ..uow import UoWFactory
 
 PASSWORD_HASHER = PasswordHasher()
 TOKEN_TTL = 3600

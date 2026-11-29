@@ -6,13 +6,14 @@ from uuid import UUID
 from PIL import Image
 from sqlalchemy.exc import IntegrityError
 
+from services.api.models import Capture
+from services.api.schemas import CaptureReceipt, CaptureUpload, User
+from services.api.uow import UoWFactory
+from services.assignment_service.src.service.assignment_service import (
+    require_assignment,
+)
 from shared.errors import ApiError
 from shared.storage import IMAGE_TYPES, PhotoStorage
-
-from ..models import Capture
-from ..schemas import CaptureReceipt, CaptureUpload, User
-from ..uow import UoWFactory
-from .assignments import require_assignment
 
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
 

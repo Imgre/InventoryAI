@@ -10,11 +10,10 @@ from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 from starlette.requests import ClientDisconnect
 
+from services.api.dependencies import Actor, Captures
+from services.api.schemas import CaptureReceipt, CaptureUpload
+from services.capture_service.src.service.capture_service import MAX_PHOTO_BYTES
 from shared.errors import ApiError
-
-from ..schemas import CaptureReceipt, CaptureUpload
-from ..services.captures import MAX_PHOTO_BYTES
-from .dependencies import Actor, Captures
 
 router = APIRouter()
 MAX_MULTIPART_BYTES = MAX_PHOTO_BYTES + 64 * 1024

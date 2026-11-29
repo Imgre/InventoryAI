@@ -4,7 +4,7 @@
 
 | № | Роль / зона владения | Неделя 1 | Неделя 2 | Неделя 3 | Неделя 4 | Демонстрируемый результат |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | **Backend + PostgreSQL** `services/api`, миграции, контракты API | модели данных, фикстуры, OpenAPI | авторизация, assignments, snapshots, uploads | observations, findings, confirmation, analysis API | E2E, доступы, аудит, доки | локальный сервер с реестром и историей |
+| 1 | **Backend + PostgreSQL** `services/api`, `services/auth_service`, `services/assignment_service`, `services/capture_service`, миграции, контракты API | модели данных, фикстуры, OpenAPI | авторизация, assignments, snapshots, uploads | observations, findings, confirmation, analysis API | E2E, доступы, аудит, доки | локальный сервер с реестром и историей |
 | 2 | **Мобильный UI** `apps/mobile` (кроме offline) | макеты, авторизация, список заданий | камера, скан кодов, аудитория | просмотры AI-подсказок, подтверждения | проверки на телефонах, UX | интерфейс сотрудника |
 | 3 | **Offline/sync** `apps/mobile/src/offline` | схема локальных данных, outbox, тесты | кэш назначения, сохранение Blob | отправка, retries, 409, статусы | стресс-тест потери связи | надёжная офлайн-очередь |
 | 4 | **CV + подсчёт** `services/vision` | категории, тестовые фото, baseline | detection, сегментация или boxes | grouping наблюдений, оценки дублей | метрики счёта, экспорт JSON | детекции и приблизительные количества |

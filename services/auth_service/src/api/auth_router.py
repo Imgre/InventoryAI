@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Request
 
-from ..schemas import Health, Login, Token, User
-from .dependencies import Actor, Auth
+from services.api.dependencies import Actor, Auth
+from services.api.schemas import Health, Login, Token, User
 
 router = APIRouter()
 

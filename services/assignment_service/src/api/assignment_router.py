@@ -2,8 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter
 
-from ..schemas import Assignment, CreateAssignment, History, Snapshot
-from .dependencies import Actor, Assignments
+from services.api.dependencies import Actor, Assignments
+from services.api.schemas import Assignment, CreateAssignment, History, Snapshot
 
 router = APIRouter(prefix="/assignments")
 

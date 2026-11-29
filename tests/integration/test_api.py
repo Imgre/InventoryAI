@@ -22,10 +22,14 @@ from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
 from services.api import models
-from services.api.controllers import captures
 from services.api.main import create_app
-from services.api.services import auth
-from services.api.services.auth import AUDIENCE, ISSUER, PASSWORD_HASHER
+from services.auth_service.src.service import auth_service as auth
+from services.auth_service.src.service.auth_service import (
+    AUDIENCE,
+    ISSUER,
+    PASSWORD_HASHER,
+)
+from services.capture_service.src.api import capture_router as captures
 from shared.config import Settings
 from shared.errors import ApiError
 from shared.time import utc_now

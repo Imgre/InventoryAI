@@ -8,8 +8,9 @@ from sqlalchemy.orm import sessionmaker
 from shared.config import Settings
 from shared.storage import PhotoStorage
 
-from .http import configure_http
-from .routes import assignments, auth, captures
+from .controllers import assignments, auth, captures
+from .handlers.errors import register_error_handlers
+from .middleware import register_middleware
 from .services.assignments import AssignmentService
 from .services.auth import AuthService
 from .services.captures import CaptureService
@@ -42,7 +43,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.auth = AuthService(uow, settings.jwt_private_key_file)
     app.state.assignments = AssignmentService(uow)
     app.state.captures = CaptureService(uow, storage)
-    configure_http(app)
+    register_middleware(app)
+    register_error_handlers(app)
     for router in (auth.router, assignments.router, captures.router):
         app.include_router(router, prefix="/api/v1")
     return app

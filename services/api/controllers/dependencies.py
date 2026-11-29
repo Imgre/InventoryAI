@@ -5,10 +5,10 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from shared.errors import ApiError
 
-from .schemas import User
-from .services.assignments import AssignmentService
-from .services.auth import AuthService
-from .services.captures import CaptureService
+from ..schemas import User
+from ..services.assignments import AssignmentService
+from ..services.auth import AuthService
+from ..services.captures import CaptureService
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -35,7 +35,7 @@ def current_user(
     auth: Auth,
 ) -> User:
     if credentials is None:
-        raise ApiError(401, "Bearer access token required")
+        raise ApiError(401, "Войдите, чтобы продолжить.")
     return auth.authenticate(credentials.credentials)
 
 

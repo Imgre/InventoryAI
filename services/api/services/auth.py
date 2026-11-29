@@ -44,9 +44,9 @@ class AuthService:
                     user.password_hash if user else self.dummy_hash, body.password
                 )
             except (VerificationError, InvalidHashError):
-                raise ApiError(401, "Invalid username or password") from None
+                raise ApiError(401, "Неверный логин или пароль.") from None
             if user is None or not user.is_active:
-                raise ApiError(401, "Invalid username or password")
+                raise ApiError(401, "Неверный логин или пароль.")
             now = int(utc_now().timestamp())
             token = jwt.encode(
                 {
@@ -73,11 +73,11 @@ class AuthService:
             )
             user_id = UUID(claims["sub"])
         except (jwt.InvalidTokenError, ValueError, TypeError, KeyError):
-            raise ApiError(401, "Invalid or expired access token") from None
+            raise ApiError(401, "Войдите снова, чтобы продолжить.") from None
         with self.uow() as uow:
             user = uow.registry.user(user_id)
             if user is None or not user.is_active:
-                raise ApiError(401, "Invalid or expired access token")
+                raise ApiError(401, "Войдите снова, чтобы продолжить.")
             return User.model_validate(user)
 
     def limit_attempts(self, address: str) -> None:
@@ -89,5 +89,9 @@ class AuthService:
                 self.minute = minute
             attempts = self.attempts.get(address, 0)
             if attempts >= 10:
-                raise ApiError(503, "Too many login attempts", retry_after=60)
+                raise ApiError(
+                    503,
+                    "Слишком много попыток входа. Повторите через минуту.",
+                    retry_after=60,
+                )
             self.attempts[address] = attempts + 1

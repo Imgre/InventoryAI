@@ -50,14 +50,37 @@ curl.exe -fsS --cacert $ca -H $auth "$base/assignments/$id/history"
 
 ## Код и проверки
 
-`routes` принимают HTTP-запросы и возвращают DTO из `schemas.py`. `services` проверяют права и выполняют операции через UoW. `repositories` читают и записывают данные через сессию этой операции. UoW выполняет один commit для изменения в PostgreSQL и откатывает незавершённую транзакцию при закрытии сессии. `shared` содержит конфигурацию, время UTC, ошибки и адаптер S3.
+В каждом слое модули названы по предмету. Например, загрузка фотографии проходит через `controllers/captures.py`, `services/captures.py` и `repositories/captures.py`. Таблица кадра описана в `models/captures.py`.
+
+```text
+services/api/
+├── main.py          # сборка и запуск FastAPI
+├── controllers/     # HTTP-маршруты и зависимости FastAPI
+├── handlers/        # преобразование исключений в ответы API
+├── middleware.py    # лимиты тела запроса и заголовки ответа
+├── services/        # бизнес-правила и проверка прав
+├── repositories/    # запросы SQLAlchemy
+├── models/          # таблицы пользователей, реестра, заданий и кадров
+├── schemas.py       # модели запросов и ответов API
+├── uow.py           # одна сессия и транзакция для репозиториев операции
+├── seed.py          # заполнение демонстрационного реестра
+└── alembic/         # миграции схемы БД
+```
+
+Общие для сервисов настройки, время UTC, ошибки и адаптер S3 находятся в `shared/` в корне репозитория.
+
+Фронт показывает `error.message` и при наличии подсвечивает поля из `error.details.fields`. Для обращения в поддержку можно скопировать `error.details.request_id`. Этот же идентификатор приходит в заголовке `X-Request-ID`. Найти запись запроса и traceback серверного сбоя в PowerShell можно так:
+
+```powershell
+docker compose --env-file .local/.env -f infra/compose.yaml logs api | Select-String -SimpleMatch '<request_id>' -Context 0,40
+```
 
 `alembic/versions/0001_initial_inventory_and_captures.py` создаёт реестр, назначения, снимки, кадры и аудит. Интеграционные тесты поднимают отдельную схему PostgreSQL и временный S3-бакет для каждого теста.
 
 ```powershell
 .venv/Scripts/python.exe tests/contracts/validate_contracts.py
 .venv/Scripts/python.exe -m ruff check services/api shared infra tests/integration
-.venv/Scripts/python.exe -m mypy --ignore-missing-imports services/api/inventory_api shared infra/local_setup.py
+.venv/Scripts/python.exe -m mypy --ignore-missing-imports --exclude services/api/alembic/ services/api shared infra/local_setup.py
 docker compose --env-file .local/.env -f infra/compose.yaml run --build --rm test
 ```
 

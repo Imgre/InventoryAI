@@ -1085,6 +1085,16 @@ components:
               type: string
             details:
               type: object
+              properties:
+                request_id:
+                  type: string
+                  format: uuid
+                  description: Identifier for finding the request in server logs.
+                fields:
+                  type: array
+                  items:
+                    type: string
+                  description: Invalid request fields, when available.
           required:
           - code
           - message

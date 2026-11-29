@@ -26,11 +26,11 @@ def require_assignment(
 ) -> models.Assignment:
     assignment = uow.assignments.get(id, lock=lock)
     if assignment is None:
-        raise ApiError(404, "Assignment not found")
+        raise ApiError(404, "Задание не найдено.")
     if actor.role == "inspector" and assignment.user_id != actor.id:
-        raise ApiError(403, "Assignment belongs to another inspector")
+        raise ApiError(403, "У вас нет доступа к этому заданию.")
     if actor.role == "reviewer" and assignment.status not in ("submitted", "reviewed"):
-        raise ApiError(403, "Assignment has not been submitted for review")
+        raise ApiError(403, "Задание ещё не передано на сверку.")
     return assignment
 
 
@@ -47,15 +47,15 @@ class AssignmentService:
 
     def create(self, actor: User, body: CreateAssignment) -> Assignment:
         if actor.role != "admin":
-            raise ApiError(403, "Only administrators can create assignments")
+            raise ApiError(403, "Создавать задания может только администратор.")
         with self.uow() as uow:
             room = uow.registry.room(body.room_id)
             campaign = uow.registry.campaign(body.campaign_id)
             user = uow.registry.user(body.user_id)
             if room is None or campaign is None or user is None:
-                raise ApiError(404, "Campaign, room or inspector not found")
+                raise ApiError(404, "Кампания, аудитория или исполнитель не найдены.")
             if not user.is_active or user.role != "inspector":
-                raise ApiError(422, "An active inspector is required")
+                raise ApiError(422, "Выберите действующего инспектора.")
 
             assignment = models.Assignment(
                 id=uuid4(), **body.model_dump(), room_label=f"{room.code} — {room.name}"
@@ -112,7 +112,7 @@ class AssignmentService:
             assignment = require_assignment(uow, actor, id)
             snapshot = uow.assignments.snapshot(id)
             if snapshot is None:
-                raise ApiError(404, "Assignment snapshot not found")
+                raise ApiError(404, "Учётный состав задания не найден.")
             return Snapshot(
                 assignment_id=id,
                 snapshot_version=snapshot.snapshot_version,

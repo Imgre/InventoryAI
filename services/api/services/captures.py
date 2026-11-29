@@ -19,25 +19,31 @@ MAX_PHOTO_BYTES = 20 * 1024 * 1024
 
 def check_image(file: BinaryIO, expected_sha256: str, content_type: str | None) -> str:
     if content_type is None or content_type not in IMAGE_TYPES.values():
-        raise ApiError(415, "Only JPEG and PNG originals are supported")
+        raise ApiError(415, "Выберите фотографию в формате JPEG или PNG.")
     checksum = sha256()
     while chunk := file.read(1024 * 1024):
         checksum.update(chunk)
     if not compare_digest(checksum.hexdigest(), expected_sha256):
-        raise ApiError(422, "SHA-256 does not match the photo")
+        raise ApiError(
+            422, "Контрольная сумма фотографии не совпала. Отправьте файл повторно."
+        )
     try:
         file.seek(0)
         with Image.open(file, formats=list(IMAGE_TYPES)) as image:
             if IMAGE_TYPES.get(image.format or "") != content_type:
-                raise ApiError(415, "Content type does not match the image")
+                raise ApiError(
+                    415, "Формат изображения отличается от указанного при загрузке."
+                )
             if image.width * image.height > 32_000_000:
-                raise ApiError(413, "Photo exceeds 32 megapixels")
+                raise ApiError(413, "Разрешение фотографии превышает 32 мегапикселя.")
             image.verify()
         file.seek(0)
         with Image.open(file, formats=list(IMAGE_TYPES)) as image:
             image.load()
     except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError):
-        raise ApiError(415, "Invalid or unsupported image") from None
+        raise ApiError(
+            415, "Не удалось открыть изображение. Выберите файл JPEG или PNG."
+        ) from None
     file.seek(0)
     return content_type
 
@@ -46,7 +52,9 @@ def replay(capture: Capture, body: CaptureUpload) -> tuple[CaptureReceipt, bool]
     if any(
         getattr(capture, name) != value for name, value in body.model_dump().items()
     ):
-        raise ApiError(409, "Capture ID is already in use with different data")
+        raise ApiError(
+            409, "Фотография с этим идентификатором уже отправлена с другими данными."
+        )
     return CaptureReceipt.model_validate(capture), False
 
 
@@ -59,7 +67,7 @@ class CaptureService:
         self, actor: User, body: CaptureUpload, file: BinaryIO, content_type: str | None
     ) -> tuple[CaptureReceipt, bool]:
         if actor.role != "inspector":
-            raise ApiError(403, "Only inspectors can upload captures")
+            raise ApiError(403, "Загружать фотографии может только инспектор.")
         with self.uow() as uow:
             require_assignment(uow, actor, body.assignment_id)
         content_type = check_image(file, body.sha256, content_type)
@@ -72,7 +80,7 @@ class CaptureService:
                 if existing is not None:
                     return replay(existing, body)
                 if assignment.status not in ("assigned", "in_progress"):
-                    raise ApiError(409, "Assignment has already been submitted")
+                    raise ApiError(409, "Задание уже передано на сверку.")
 
                 capture = Capture(
                     **body.model_dump(),
@@ -107,10 +115,8 @@ class CaptureService:
                 if not uow.assignments.allows_reference_photo(
                     actor, photo.asset_id, photo.id
                 ):
-                    raise ApiError(
-                        403, "Reference photo is outside the accessible snapshots"
-                    )
+                    raise ApiError(403, "У вас нет доступа к этой фотографии.")
                 key = photo.storage_key
             else:
-                raise ApiError(404, "Photo not found")
+                raise ApiError(404, "Фотография не найдена.")
         return self.storage.read(key)

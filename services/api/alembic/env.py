@@ -1,8 +1,8 @@
 from alembic import context
 from sqlalchemy import create_engine, pool
 
-from services.api.inventory_api import models  # noqa: F401 - register all ORM models
-from services.api.inventory_api.db import Base, UTCDateTime
+from services.api import models  # noqa: F401 - register all ORM models
+from services.api.models.base import Base, UTCDateTime
 from shared.config import database_url
 
 

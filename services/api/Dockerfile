@@ -6,11 +6,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 COPY services/api/requirements.txt services/api/requirements.txt
 RUN pip install --no-cache-dir -r services/api/requirements.txt
 
+COPY services/__init__.py services/__init__.py
 COPY services/api services/api
 COPY shared shared
 USER 10001:10001
 
-CMD ["uvicorn", "services.api.inventory_api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8443", "--ssl-keyfile", "/run/tls/key.pem", "--ssl-certfile", "/run/tls/cert.pem", "--no-proxy-headers"]
+CMD ["uvicorn", "services.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8443", "--ssl-keyfile", "/run/tls/key.pem", "--ssl-certfile", "/run/tls/cert.pem", "--no-proxy-headers", "--no-access-log"]
 
 FROM api AS test
 USER root

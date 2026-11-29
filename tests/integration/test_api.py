@@ -21,11 +21,11 @@ from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateSchema, DropSchema
 
-from services.api.inventory_api import models
-from services.api.inventory_api.main import create_app
-from services.api.inventory_api.routes import captures
-from services.api.inventory_api.services import auth
-from services.api.inventory_api.services.auth import AUDIENCE, ISSUER, PASSWORD_HASHER
+from services.api import models
+from services.api.controllers import captures
+from services.api.main import create_app
+from services.api.services import auth
+from services.api.services.auth import AUDIENCE, ISSUER, PASSWORD_HASHER
 from shared.config import Settings
 from shared.errors import ApiError
 from shared.time import utc_now
@@ -229,7 +229,7 @@ def test_access_token_and_authenticated_routes(system):
             "/api/v1/auth/login", json={"username": username, "password": "wrong"}
         )
         assert response.status_code == 401
-        assert response.json()["error"]["message"] == "Invalid username or password"
+        assert response.json()["error"]["message"] == "Неверный логин или пароль."
     actor = login(client, "inspector", password)
     health = client.get("/api/v1/health", headers=actor)
     assert health.json() == {"status": "ok"}

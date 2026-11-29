@@ -81,7 +81,7 @@ services:
     env_file: ../.local/.env
     environment: *api-env
     depends_on: *api-dependencies
-    command: ["python", "-m", "services.api.inventory_api.seed"]
+    command: ["python", "-m", "services.api.seed"]
     networks: [backend]
 
   test:

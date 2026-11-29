@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
 from typing import ClassVar
+from uuid import UUID, uuid4
 
 from sqlalchemy import DateTime
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.types import TypeDecorator
 
 
@@ -29,3 +30,7 @@ class UTCDateTime(TypeDecorator):
 
 class Base(DeclarativeBase):
     type_annotation_map: ClassVar = {datetime: UTCDateTime()}
+
+
+class Identified:
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

@@ -11,7 +11,7 @@
 5. [`contracts/examples/ai-result.example.json`](contracts/examples/ai-result.example.json) — валидный демонстрационный ответ.
 6. [`docs/team-tasks.md`](docs/team-tasks.md) — 6 ролей, 4 недели, критерии готовности.
 
-Первый этап backend реализован в [`services/api`](services/api/README.md). Локальный стек поднимает HTTPS API, PostgreSQL и S3-хранилище. Внутренние модели и пороги качества будут утверждены после экспериментов на реальных фотографиях.
+Первый этап backend реализован в [`services/api`](services/api/README.md). Локальный стек поднимает HTTPS API, PostgreSQL и S3-хранилище. Модуль распознавания (роль 5) реализован в [`services/recognition`](services/recognition/README.md): нормализация OCR-кодов, классификация типа, визуальное сравнение фото и кандидаты из реестра без автоподтверждения. Демо: `python -m services.recognition.demo`. Внутренние модели и пороги качества будут утверждены после экспериментов на реальных фотографиях.
 
 ### Зависимости и порядок изменений
 

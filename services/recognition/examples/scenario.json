@@ -1,0 +1,90 @@
+{
+  "analysis_run_id": "00000000-0000-4000-8000-000000000001",
+  "assignment_id": "00000000-0000-4000-8000-000000000002",
+  "created_at_server": "2026-11-30T10:00:00Z",
+  "captures": [
+    {
+      "capture_id": "00000000-0000-4000-8000-000000000003",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+    },
+    {
+      "capture_id": "00000000-0000-4000-8000-000000000004",
+      "sha256": "4444444444444444444444444444444444444444444444444444444444444444"
+    }
+  ],
+  "registry": [
+    {
+      "id": "00000000-0000-4000-8000-000000000010",
+      "inventory_number": "INV-MON-001",
+      "category": "monitor",
+      "name": "Монитор Dell U2419H",
+      "model": "Dell U2419H",
+      "serial_number": "SN-DELL-77",
+      "room_id": "00000000-0000-4000-8000-000000000020"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000011",
+      "inventory_number": "INV-MON-002",
+      "category": "monitor",
+      "name": "Монитор Dell U2419H",
+      "model": "Dell U2419H",
+      "room_id": "00000000-0000-4000-8000-000000000020"
+    },
+    {
+      "id": "00000000-0000-4000-8000-000000000012",
+      "inventory_number": "INV-MON-003",
+      "category": "monitor",
+      "name": "Монитор Dell U2419H",
+      "model": "Dell U2419H",
+      "room_id": "00000000-0000-4000-8000-000000000020"
+    }
+  ],
+  "detections": [
+    {
+      "detection_id": "00000000-0000-4000-8000-000000000005",
+      "capture_id": "00000000-0000-4000-8000-000000000003",
+      "category": "monitor",
+      "bbox": {"x": 0.1, "y": 0.2, "width": 0.3, "height": 0.4},
+      "confidence": 0.9
+    },
+    {
+      "detection_id": "00000000-0000-4000-8000-000000000006",
+      "capture_id": "00000000-0000-4000-8000-000000000004",
+      "category": "monitor",
+      "bbox": {"x": 0.2, "y": 0.2, "width": 0.3, "height": 0.4},
+      "confidence": 0.85
+    }
+  ],
+  "hypotheses": [
+    {
+      "hypothesis_id": "00000000-0000-4000-8000-000000000007",
+      "detection_ids": ["00000000-0000-4000-8000-000000000005"],
+      "category": "monitor",
+      "recognition_status": "unknown",
+      "candidate_assets": [],
+      "observed_code": null,
+      "needs_review": true,
+      "defects": []
+    },
+    {
+      "hypothesis_id": "00000000-0000-4000-8000-000000000008",
+      "detection_ids": ["00000000-0000-4000-8000-000000000006"],
+      "category": "monitor",
+      "recognition_status": "unknown",
+      "candidate_assets": [],
+      "observed_code": null,
+      "needs_review": true,
+      "defects": []
+    }
+  ],
+  "scans": [
+    {
+      "capture_id": "00000000-0000-4000-8000-000000000003",
+      "code": "INV-MON-001",
+      "code_type": "qr"
+    }
+  ],
+  "counts": [],
+  "photo_verifications": [],
+  "reference_photos": []
+}

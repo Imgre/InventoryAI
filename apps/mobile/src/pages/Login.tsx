@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { ArrowRight } from 'lucide-react';
-import { login, message, type Session } from '../api';
+import { isAndroidApp, login, message, savedServer, type Session } from '../api';
 import Brand from '../components/Brand';
 
 export default function Login({ onLogin }: { onLogin: (session: Session) => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+  const [server, setServer] = useState(savedServer);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -14,7 +15,7 @@ export default function Login({ onLogin }: { onLogin: (session: Session) => void
     setError("");
     setBusy(true);
     try {
-      onLogin(await login(username.trim(), password));
+      onLogin(await login(username.trim(), password, server));
     } catch (error) {
       setError(message(error));
     } finally {
@@ -29,6 +30,12 @@ export default function Login({ onLogin }: { onLogin: (session: Session) => void
       <h1>Вход в систему</h1>
       <p className="hint">Используйте учётную запись сотрудника или администратора.</p>
       <form onSubmit={handleLogin} className="form">
+        {isAndroidApp && <>
+          <label htmlFor="login-server">Адрес сервера</label>
+          <input id="login-server" type="text" inputMode="url"
+            placeholder="http://192.168.1.10:18080" autoCapitalize="none" spellCheck={false}
+            autoComplete="url" required value={server} onChange={(e) => setServer(e.target.value)} />
+        </>}
         <label htmlFor="login-name">Логин</label>
         <input
           id="login-name"

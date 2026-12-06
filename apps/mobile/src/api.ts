@@ -1,7 +1,37 @@
+import { Capacitor } from "@capacitor/core";
 import type { AssetDTO } from "./offline";
 
-export const API_BASE = "/api/v1";
+const API_PREFIX = "/api/v1";
 const SESSION_KEY = "inventory-session";
+const SERVER_KEY = "inventory-server";
+export const isAndroidApp = Capacitor.getPlatform() === "android";
+
+export function savedServer() {
+  return isAndroidApp ? localStorage.getItem(SERVER_KEY) ?? "" : "";
+}
+
+export function getApiBase() {
+  return savedServer() + API_PREFIX;
+}
+
+function parseServer(address: string) {
+  const input = address.trim();
+  let url: URL;
+  try {
+    url = new URL(input.includes("://") ? input : `http://${input}`);
+  } catch {
+    throw new Error("Укажите адрес локального сервера из PowerShell.");
+  }
+  const localIPv4 = /^(?:10\.\d+|192\.168|172\.(?:1[6-9]|2[0-9]|3[01]))\.\d+\.\d+$/;
+  if (
+    url.protocol !== "http:" || !localIPv4.test(url.hostname) ||
+    url.username || url.password || url.pathname !== "/" || url.search || url.hash
+  ) {
+    throw new Error("Нужен локальный HTTP-адрес ноутбука, например http://192.168.1.10:18080.");
+  }
+  if (!url.port) url.port = "18080";
+  return url.origin;
+}
 
 export interface Session {
   id: string;
@@ -28,10 +58,12 @@ export function saveSession(session: Session | null) {
   else localStorage.removeItem(SESSION_KEY);
 }
 
-async function request(path: string, token?: string, body?: unknown): Promise<Response> {
+async function request(
+  path: string, token?: string, body?: unknown, base = getApiBase(),
+): Promise<Response> {
   let response: Response;
   try {
-    response = await fetch(API_BASE + path, {
+    response = await fetch(base + path, {
       method: body === undefined ? "GET" : "POST",
       headers: {
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -58,11 +90,14 @@ export async function loadPhoto(id: string, token: string): Promise<Blob> {
   return (await request(`/photos/${encodeURIComponent(id)}`, token)).blob();
 }
 
-export async function login(username: string, password: string): Promise<Session> {
-  const { access_token } = await api<{ access_token: string }>("/auth/login", undefined, {
-    username, password,
-  });
-  const user = await api<Omit<Session, "token">>("/me", access_token);
+export async function login(username: string, password: string, address = ""): Promise<Session> {
+  const server = isAndroidApp ? parseServer(address) : "";
+  const base = server + API_PREFIX;
+  const response = await request("/auth/login", undefined, { username, password }, base);
+  const { access_token } = await response.json() as { access_token: string };
+  const profile = await request("/me", access_token, undefined, base);
+  const user = await profile.json() as Omit<Session, "token">;
+  if (isAndroidApp) localStorage.setItem(SERVER_KEY, server);
   return { ...user, token: access_token };
 }
 

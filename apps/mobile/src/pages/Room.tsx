@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Box, Camera, QrCode, Upload } from "lucide-react";
-import { api, message } from "../api";
+import { api, isAndroidApp, message } from "../api";
+import PhotoCamera from "../components/PhotoCamera";
 import type { AssignmentDTO, ScanDTO, SnapshotDTO } from "../offline";
 import { uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
 
@@ -18,6 +19,7 @@ function RoomContent({ id }: { id: string }) {
   const [snapshot, setSnapshot] = useState<SnapshotDTO | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [assetLimit, setAssetLimit] = useState(PAGE_SIZE);
   const [recordLimit, setRecordLimit] = useState(PAGE_SIZE);
   const records = useRoomOutbox(id);
@@ -36,10 +38,7 @@ function RoomContent({ id }: { id: string }) {
     return () => { active = false; };
   }, [id, session, store]);
 
-  const savePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    event.target.value = "";
-    if (!file) return;
+  const savePhoto = async (file: Blob) => {
     setError("");
     setBusy(true);
     try {
@@ -70,13 +69,29 @@ function RoomContent({ id }: { id: string }) {
           <Link className="btn btn-primary btn-large" to={`/room/${id}/scanner`}>
             <QrCode size={24} /> Сканировать код
           </Link>
-          <label className="btn btn-secondary btn-large camera-label">
-            <Camera size={24} /> {busy ? "Сохраняем фото…" : "Сделать фото"}
-            <input type="file" accept="image/jpeg,image/png" capture="environment"
-              onChange={savePhoto} aria-label="Сделать фото" className="hidden-input" disabled={busy} />
-          </label>
+          {isAndroidApp ? (
+            <button type="button" className="btn btn-secondary btn-large"
+              onClick={() => setCameraOpen(true)} disabled={busy || cameraOpen}>
+              <Camera size={24} /> {busy ? "Сохраняем фото…" : "Сделать фото"}
+            </button>
+          ) : (
+            <label className="btn btn-secondary btn-large camera-label">
+              <Camera size={24} /> {busy ? "Сохраняем фото…" : "Сделать фото"}
+              <input type="file" accept="image/jpeg,image/png" capture="environment" onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                if (file) void savePhoto(file);
+              }} aria-label="Сделать фото" className="hidden-input" disabled={busy} />
+            </label>
+          )}
         </div>
       )}
+      {cameraOpen && canRecord && <PhotoCamera
+        onClose={() => setCameraOpen(false)}
+        onPhoto={(photo) => {
+          setCameraOpen(false);
+          void savePhoto(photo);
+        }} />}
       {snapshot && (
         <>
           <h2>Список имущества</h2>

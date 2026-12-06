@@ -1,5 +1,24 @@
 # Запуск локального MVP InventoryAI
 
+## Установка APK для показа на Android
+
+Подключите ноутбук к точке доступа телефона и запустите `./infra/start-mvp.ps1 -HttpTest`. На чистом ноутбуке сначала выполните команды подготовки из следующего раздела. Режим HTTP предназначен для тестовых данных и демоаккаунтов.
+
+Установите APK на Android. На экране входа введите адрес из строки `Open on the phone`, логин `demo-inspector` и значение `DEMO_INSPECTOR_PASSWORD` из `.local/.env` на ноутбуке. Разрешите камеру, а на Android 17 также доступ к локальной сети. Админка доступна на ноутбуке по тому же адресу с `/admin`.
+
+Для самостоятельной сборки нужны Android SDK с платформой API 37 и JDK 21 или новее. Из корня репозитория выполните:
+
+```powershell
+cd apps/mobile
+npm ci
+npm run build
+npx cap sync android
+cd android
+.\gradlew.bat assembleDebug
+```
+
+Файл сборки появится в `apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk` относительно корня репозитория.
+
 ## Тестовый показ по Wi-Fi без сертификата
 
 На новом Windows-компьютере нужны Git, Python 3.12+ и запущенный Docker Desktop с Linux-контейнерами. Подключите компьютер к точке доступа телефона. Для первого скачивания и сборки нужен интернет.

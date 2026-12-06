@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
-import { API_BASE, readSession, saveSession, type Session } from "./api";
+import { getApiBase, readSession, savedServer, saveSession, type Session } from "./api";
 import { OFFLINE_DB_NAME, OfflineStore, OfflineSyncEngine } from "./offline";
 import { OUTBOX_CHANGED, WorkspaceContext, type Workspace } from "./workspace";
 import Login from "./pages/Login";
@@ -18,13 +18,15 @@ function SignedIn({ session, signOut }: { session: Session; signOut: () => void 
 
   useEffect(() => {
     let active = true;
-    const store = OfflineStore.open(`${OFFLINE_DB_NAME}-${session.id}`);
+    const server = savedServer();
+    const scope = server ? `${server}-${session.id}` : session.id;
+    const store = OfflineStore.open(`${OFFLINE_DB_NAME}-${scope}`);
     const changed = () => window.dispatchEvent(new Event(OUTBOX_CHANGED));
     const failed = () => {
       if (active) setNotice("Не удалось открыть локальную очередь.");
     };
     const engine = store.then((db) => new OfflineSyncEngine(db, {
-      apiBaseUrl: API_BASE,
+      apiBaseUrl: getApiBase(),
       getAccessToken: () => session.token,
       onResult: (result) => {
         if (!active) return;

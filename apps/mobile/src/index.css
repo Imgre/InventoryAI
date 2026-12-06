@@ -115,6 +115,8 @@ input:not([type="file"]) {
 .topbar + .notice { margin: 12px auto; width: min(calc(100% - 32px), 672px); }
 
 .camera-section { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; }
+.photo-camera { display: grid; gap: 12px; }
+.photo-camera video { width: 100%; max-height: 48svh; border-radius: 9px; background: var(--dark); }
 .camera-label { position: relative; }
 .camera-label:focus-within { outline: 3px solid var(--focus); outline-offset: 3px; }
 .hidden-input { position: absolute; width: 1px; height: 1px; opacity: 0; }

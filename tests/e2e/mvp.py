@@ -7,6 +7,7 @@ from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 from urllib.request import HTTPSHandler, ProxyHandler, Request, build_opener
 from uuid import uuid4
 
@@ -43,9 +44,7 @@ def read_history(url, opener, page, assignment):
 
 def screenshot(page, args, name):
     if args.screenshots:
-        page.screenshot(
-            path=args.screenshots / f"{name}.png", scale="css"
-        )
+        page.screenshot(path=args.screenshots / f"{name}.png", scale="css")
 
 
 def scan_from_camera(
@@ -53,7 +52,7 @@ def scan_from_camera(
     args,
     opener,
     base,
-    spki,
+    origin_flags,
     password,
     code_type,
     code,
@@ -68,7 +67,7 @@ def scan_from_camera(
             "--use-fake-device-for-media-stream",
             "--use-fake-ui-for-media-stream",
             f"--use-file-for-fake-video-capture={frames}",
-            f"--ignore-certificate-errors-spki-list={spki}",
+            *origin_flags,
         ],
     )
     try:
@@ -178,10 +177,10 @@ def scan_from_camera(
         browser.close()
 
 
-def check_admin(playwright, args, base, spki, password):
+def check_admin(playwright, args, base, origin_flags, password):
     browser = playwright.chromium.launch(
         channel=args.channel,
-        args=["--no-proxy-server", f"--ignore-certificate-errors-spki-list={spki}"],
+        args=["--no-proxy-server", *origin_flags],
     )
     try:
         page = browser.new_page(
@@ -240,9 +239,7 @@ def check_admin(playwright, args, base, spki, password):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument(
-        "--url", required=True, help="Local HTTPS URL printed by start-mvp"
-    )
+    parser.add_argument("--url", required=True, help="Local URL printed by start-mvp")
     parser.add_argument("--channel", default="msedge")
     parser.add_argument("--screenshots", type=Path)
     args = parser.parse_args()
@@ -255,19 +252,30 @@ def main():
         for line in (local / ".env").read_text().splitlines()
         if "=" in line
     )
-    tls = ssl.create_default_context(cafile=str(local / "lan-ca.pem"))
-    opener = build_opener(ProxyHandler({}), HTTPSHandler(context=tls))
+    origin = urlsplit(base)
+    if origin.scheme == "https":
+        tls = ssl.create_default_context(cafile=str(local / "lan-ca.pem"))
+        opener = build_opener(ProxyHandler({}), HTTPSHandler(context=tls))
+        cert = x509.load_pem_x509_certificate((local / "tls-cert.pem").read_bytes())
+        spki = b64encode(
+            sha256(
+                cert.public_key().public_bytes(
+                    Encoding.DER, PublicFormat.SubjectPublicKeyInfo
+                )
+            ).digest()
+        ).decode()
+        origin_flags = [f"--ignore-certificate-errors-spki-list={spki}"]
+    else:
+        opener = build_opener(ProxyHandler({}))
+        origin_flags = []
+        if origin.hostname not in ("localhost", "127.0.0.1"):
+            origin_flags.append(f"--unsafely-treat-insecure-origin-as-secure={base}")
     with opener.open(base, timeout=5) as response:
         assert response.status == 200 and "Инвентаризация" in response.read().decode()
-    print("PASS HTTPS certificate chain and address")
-    cert = x509.load_pem_x509_certificate((local / "tls-cert.pem").read_bytes())
-    spki = b64encode(
-        sha256(
-            cert.public_key().public_bytes(
-                Encoding.DER, PublicFormat.SubjectPublicKeyInfo
-            )
-        ).digest()
-    ).decode()
+    print(
+        "PASS local endpoint"
+        + (" with verified TLS" if origin.scheme == "https" else " over HTTP")
+    )
 
     with TemporaryDirectory() as directory, sync_playwright() as playwright:
         tmp = Path(directory)
@@ -298,12 +306,14 @@ def main():
                 args,
                 opener,
                 base,
-                spki,
+                origin_flags,
                 credentials["DEMO_INSPECTOR_PASSWORD"],
                 *test,
                 photos,
             )
-        check_admin(playwright, args, base, spki, credentials["DEMO_ADMIN_PASSWORD"])
+        check_admin(
+            playwright, args, base, origin_flags, credentials["DEMO_ADMIN_PASSWORD"]
+        )
 
 
 if __name__ == "__main__":

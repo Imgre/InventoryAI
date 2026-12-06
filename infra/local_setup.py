@@ -135,11 +135,19 @@ def main() -> None:
     parser.add_argument(
         "--lan-ip", type=IPv4Address, help="Laptop IPv4 address on the local Wi-Fi"
     )
+    parser.add_argument(
+        "--http-test",
+        action="store_true",
+        help="Prepare credentials without issuing TLS certificates",
+    )
     args = parser.parse_args()
     LOCAL_DIR.mkdir(mode=0o700, exist_ok=True)
     LOCAL_DIR.chmod(0o700)
     local_key(LOCAL_DIR / "jwt.pem")
-    issue_tls(args.lan_ip)
+    if not args.http_test:
+        issue_tls(args.lan_ip)
+        for name in ("tls-key.pem", "tls-cert.pem"):
+            (LOCAL_DIR / name).chmod(0o644)
     env_file = LOCAL_DIR / ".env"
     if not env_file.exists():
         secret_names = (
@@ -156,8 +164,7 @@ def main() -> None:
             encoding="utf-8",
         )
     # Only the owner may traverse .local on POSIX. The container mounts these files individually.
-    for name in ("jwt.pem", "tls-key.pem", "tls-cert.pem"):
-        (LOCAL_DIR / name).chmod(0o644)
+    (LOCAL_DIR / "jwt.pem").chmod(0o644)
     env_file.chmod(0o600)
     print(f"Development keys and credentials are ready in {LOCAL_DIR}")
 

@@ -1,6 +1,7 @@
 param(
     [string]$LanIp,
-    [switch]$Build
+    [switch]$Build,
+    [switch]$HttpTest
 )
 
 $ErrorActionPreference = 'Stop'
@@ -24,8 +25,10 @@ try {
 
     $python = '.venv/Scripts/python.exe'
     if (-not (Test-Path $python)) { $python = 'python' }
-    & $python -m infra.local_setup --lan-ip $LanIp
-    if ($LASTEXITCODE -ne 0) { throw 'Local certificate setup failed.' }
+    $setupArgs = @('-m', 'infra.local_setup', '--lan-ip', $LanIp)
+    if ($HttpTest) { $setupArgs += '--http-test' }
+    & $python @setupArgs
+    if ($LASTEXITCODE -ne 0) { throw 'Local setup failed.' }
 
     $env:INVENTORY_BIND_IP = $LanIp
     $compose = @('compose', '--env-file', '.local/.env', '-f', 'infra/compose.yaml')
@@ -39,13 +42,23 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Backend startup or migration failed.' }
     docker @compose run --rm --no-deps seed
     if ($LASTEXITCODE -ne 0) { throw 'Demo registry setup failed.' }
-    docker @compose up -d --no-build --pull never --no-deps --force-recreate web
-    if ($LASTEXITCODE -ne 0) { throw 'HTTPS proxy startup failed.' }
+    $frontend = if ($HttpTest) { 'web-http-test' } else { 'web' }
+    docker @compose up -d --no-build --pull never --no-deps --force-recreate $frontend
+    if ($LASTEXITCODE -ne 0) { throw 'Web proxy startup failed.' }
 
-    $port = if ($env:INVENTORY_HTTPS_PORT) { $env:INVENTORY_HTTPS_PORT } else { '8443' }
-    Write-Host "Open on the phone: https://${LanIp}:$port"
-    Write-Host 'Install .local/lan-ca.crt on the phone once. Login: demo-inspector.'
-    Write-Host 'Read DEMO_INSPECTOR_PASSWORD from the local .env file.'
+    if ($HttpTest) {
+        $port = if ($env:INVENTORY_HTTP_TEST_PORT) { $env:INVENTORY_HTTP_TEST_PORT } else { '18080' }
+        Write-Host "Open on the phone: http://${LanIp}:$port"
+        Write-Host "Admin: http://${LanIp}:$port/admin"
+        if ($LanIp -ne '127.0.0.1') {
+            Write-Host 'Enable this HTTP origin in Chrome: chrome://flags/#unsafely-treat-insecure-origin-as-secure'
+        }
+    } else {
+        $port = if ($env:INVENTORY_HTTPS_PORT) { $env:INVENTORY_HTTPS_PORT } else { '8443' }
+        Write-Host "Open on the phone: https://${LanIp}:$port"
+        Write-Host 'Install .local/lan-ca.crt on the phone once.'
+    }
+    Write-Host 'Login: demo-inspector. Read DEMO_INSPECTOR_PASSWORD from the local .env file.'
 } finally {
     $env:INVENTORY_BIND_IP = $previousBindIp
     Pop-Location

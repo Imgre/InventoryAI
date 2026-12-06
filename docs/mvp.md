@@ -1,5 +1,31 @@
 # Запуск локального MVP InventoryAI
 
+## Тестовый показ по Wi-Fi без сертификата
+
+На новом Windows-компьютере нужны Git, Python 3.12+ и запущенный Docker Desktop с Linux-контейнерами. Подключите компьютер к точке доступа телефона. Для первого скачивания и сборки нужен интернет.
+
+```powershell
+git clone -b mvp-integration https://github.com/Imgre/InventoryAI.git
+cd InventoryAI
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r services/api/requirements.txt
+./infra/start-mvp.ps1 -HttpTest -Build
+```
+
+Скрипт напечатает адрес приложения `http://IP_НОУТБУКА:18080` и адрес админки. Он запустит демореестр и создаст отдельные пароли. При последующих запусках используйте `./infra/start-mvp.ps1 -HttpTest`. Если определение Wi-Fi не сработало, возьмите IPv4 нужного интерфейса из `ipconfig` и передайте его через `-LanIp`.
+
+На Android откройте в Chrome `chrome://flags/#unsafely-treat-insecure-origin-as-secure`. Впишите ровно адрес приложения из вывода скрипта, с `http://` и портом, выберите **Enabled** и нажмите **Relaunch**. Затем откройте этот адрес, войдите как `demo-inspector` и разрешите камеру. Используйте демонстрационные учётные записи в своей локальной сети. После показа верните флаг в **Default**. [Тестирование HTTP-адреса в Chromium](https://new.chromium.org/Home/chromium-security/deprecating-powerful-features-on-insecure-origins/)
+
+На ноутбуке добавьте к адресу `/admin` и войдите как `demo-admin`. Пароли выводятся из корня проекта следующими командами.
+
+```powershell
+$local = Get-Content .local/.env -Raw | ConvertFrom-StringData
+$local.DEMO_INSPECTOR_PASSWORD
+$local.DEMO_ADMIN_PASSWORD
+```
+
+В режиме показа только с ноутбука запустите `./infra/start-mvp.ps1 -HttpTest -LanIp 127.0.0.1` и откройте `http://localhost:18080`. Этот адрес подходит для камеры ноутбука. При первом запуске добавьте `-Build`.
+
 ## Подготовка ноутбука
 
 Из корня репозитория в PowerShell. Нужны запущенный Docker Desktop с Linux-контейнерами и Python 3.12 или новее. Для первой подготовки скачайте зависимости и образы с интернетом.
@@ -68,4 +94,4 @@ Pop-Location
 .venv/Scripts/python.exe tests/e2e/mvp.py --url 'https://IP_НОУТБУКА:8443'
 ```
 
-Тест проверяет цепочку TLS и адрес с локальным CA, вход, реестр, скан QR, Data Matrix и Code 128 через `getUserMedia` и сохранение в истории PostgreSQL. Он также проверяет открытие PWA без сети, отправку очереди после восстановления связи, проверку фото, поиск записей и просмотр оригинала в админке.
+Тест проверяет вход, реестр, скан QR, Data Matrix и Code 128 через `getUserMedia`, сохранение в истории PostgreSQL, открытие PWA без сети, отправку очереди после восстановления связи, проверку фото и просмотр оригинала в админке. Для HTTPS он проверяет цепочку TLS локальным CA. Для `-HttpTest` передайте выведенный HTTP-адрес.

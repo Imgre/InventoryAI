@@ -71,7 +71,7 @@ services:
     networks: [backend]
 
   web:
-    image: inventory-photoverify-web:local
+    image: &web-image inventory-photoverify-web:local
     build:
       context: ..
       dockerfile: apps/mobile/Dockerfile
@@ -82,6 +82,16 @@ services:
     volumes:
       - ../.local/tls-key.pem:/run/tls/key.pem:ro
       - ../.local/tls-cert.pem:/run/tls/cert.pem:ro
+    networks: [default, backend]
+
+  web-http-test:
+    profiles: [http-test]
+    image: *web-image
+    command: ["caddy", "run", "--config", "/etc/caddy/Caddyfile.http-test", "--adapter", "caddyfile"]
+    depends_on:
+      - api
+    ports:
+      - "${INVENTORY_BIND_IP:-127.0.0.1}:${INVENTORY_HTTP_TEST_PORT:-18080}:18080"
     networks: [default, backend]
 
   seed:

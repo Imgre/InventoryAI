@@ -6,5 +6,5 @@ COPY apps/mobile/ ./
 RUN npm run build
 
 FROM caddy:2-alpine
-COPY infra/Caddyfile /etc/caddy/Caddyfile
+COPY infra/Caddyfile infra/Caddyfile.http-test infra/inventory-routes.caddy /etc/caddy/
 COPY --from=build /app/dist /srv

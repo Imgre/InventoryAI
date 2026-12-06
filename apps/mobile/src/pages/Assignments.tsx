@@ -28,11 +28,15 @@ export default function Assignments() {
         if (!active) return;
         setItems(assignments);
         await db.cacheAssignments(assignments);
-        await Promise.allSettled(assignments.map(async ({ id }) => {
-          if (await db.getSnapshot(id)) return;
-          const snapshot = await api<SnapshotDTO>(`/assignments/${id}/snapshot`, session.token);
-          await db.cacheSnapshot(snapshot);
-        }));
+        // Bound memory use when many rooms need their first offline snapshot.
+        const batchSize = 3;
+        for (let offset = 0; offset < assignments.length; offset += batchSize) {
+          await Promise.allSettled(assignments.slice(offset, offset + batchSize).map(async ({ id }) => {
+            if (await db.hasSnapshot(id)) return;
+            const snapshot = await api<SnapshotDTO>(`/assignments/${id}/snapshot`, session.token);
+            await db.cacheSnapshot(snapshot);
+          }));
+        }
       } catch (error) {
         if (!active) return;
         setItems(cached);

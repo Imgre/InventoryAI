@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
 import { API_BASE, readSession, saveSession, type Session } from "./api";
 import { OFFLINE_DB_NAME, OfflineStore, OfflineSyncEngine } from "./offline";
@@ -6,9 +6,11 @@ import { OUTBOX_CHANGED, WorkspaceContext, type Workspace } from "./workspace";
 import Login from "./pages/Login";
 import Assignments from "./pages/Assignments";
 import Room from "./pages/Room";
-import Scanner from "./pages/Scanner";
-import Admin from "./pages/Admin";
 import Brand from "./components/Brand";
+
+const Scanner = lazy(() => import("./pages/Scanner"));
+const Admin = lazy(() => import("./pages/Admin"));
+const loadingPage = <main className="container"><p role="status">Загружаем экран…</p></main>;
 
 function SignedIn({ session, signOut }: { session: Session; signOut: () => void }) {
   const [notice, setNotice] = useState("");
@@ -78,12 +80,12 @@ function App() {
       <Routes>
         <Route path="/" element={session ? <Navigate to={session.role === "admin" ? "/admin" : "/assignments"} replace /> : <Login onLogin={actions.signIn} />} />
         <Route path="/admin" element={session?.role === "admin"
-          ? <Admin session={session} signOut={actions.signOut} />
+          ? <Suspense fallback={loadingPage}><Admin session={session} signOut={actions.signOut} /></Suspense>
           : <Navigate to="/" replace />} />
         <Route element={session ? <SignedIn key={session.id} session={session} signOut={actions.signOut} /> : <Navigate to="/" replace />}>
           <Route path="/assignments" element={<Assignments />} />
           <Route path="/room/:id" element={<Room />} />
-          <Route path="/room/:id/scanner" element={<Scanner />} />
+          <Route path="/room/:id/scanner" element={<Suspense fallback={loadingPage}><Scanner /></Suspense>} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

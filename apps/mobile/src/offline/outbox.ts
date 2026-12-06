@@ -261,6 +261,14 @@ export class OfflineStore {
     );
   }
 
+  async hasSnapshot(assignmentId: string): Promise<boolean> {
+    assertUuid(assignmentId, "assignment_id");
+    return runTransaction(this.database, [OFFLINE_STORES.snapshots], "readonly", async (transaction) => {
+      const key = await requestResult(transaction.objectStore(OFFLINE_STORES.snapshots).getKey(assignmentId));
+      return key !== undefined;
+    });
+  }
+
   async enqueueCapture(input: EnqueueCaptureInput): Promise<CaptureOutboxRecord> {
     assertUuid(input.assignment_id, "assignment_id");
     const clientCaptureId = input.client_capture_id ?? crypto.randomUUID();
@@ -458,25 +466,39 @@ export class OfflineStore {
     );
   }
 
-  async listOutbox(): Promise<OutboxRecord[]> {
+  async listOutbox(filter?: { assignmentId: string } | { statuses: readonly OutboxStatus[] }): Promise<OutboxRecord[]> {
     return runTransaction(
       this.database,
       [OFFLINE_STORES.captures, OFFLINE_STORES.events],
       "readonly",
       async (transaction) => {
-        const [captures, events] = await Promise.all([
-          requestResult(
-            transaction.objectStore(OFFLINE_STORES.captures).getAll(),
-          ) as Promise<CaptureOutboxRecord[]>,
-          requestResult(
-            transaction.objectStore(OFFLINE_STORES.events).getAll(),
-          ) as Promise<EventOutboxRecord[]>,
-        ]);
-        return [...captures, ...events].sort((left, right) =>
-          left.created_at.localeCompare(right.created_at),
-        );
+        const reads = [OFFLINE_STORES.captures, OFFLINE_STORES.events].flatMap((name) => {
+          const store = transaction.objectStore(name);
+          if (!filter) return [store.getAll()];
+          if ("assignmentId" in filter) return [store.index("by_assignment_id").getAll(filter.assignmentId)];
+          const index = store.index("by_status");
+          return filter.statuses.map((status) => index.getAll(status));
+        });
+        const rows = await Promise.all(reads.map(requestResult<OutboxRecord[]>));
+        return rows.flat().sort((left, right) => {
+          if (left.created_at !== right.created_at) return left.created_at < right.created_at ? -1 : 1;
+          if (left.kind !== right.kind) return left.kind === "capture" ? -1 : 1;
+          const leftId = left.kind === "capture" ? left.client_capture_id : left.client_event_id;
+          const rightId = right.kind === "capture" ? right.client_capture_id : right.client_event_id;
+          return indexedDB.cmp(leftId, rightId);
+        });
       },
     );
+  }
+
+  async hasUploadedRecords(): Promise<boolean> {
+    const stores = [OFFLINE_STORES.captures, OFFLINE_STORES.events];
+    return runTransaction(this.database, stores, "readonly", async (transaction) => {
+      const keys = await Promise.all(stores.map((name) =>
+        requestResult(transaction.objectStore(name).index("by_status").getKey("uploaded")),
+      ));
+      return keys.some((key) => key !== undefined);
+    });
   }
 
   async transitionCapture(

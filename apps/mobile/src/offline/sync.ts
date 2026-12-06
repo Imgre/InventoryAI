@@ -252,6 +252,8 @@ function supported(record: OutboxRecord): boolean {
   return record.kind === "capture" || record.event_kind === "scan";
 }
 
+const UNFINISHED_OUTBOX = { statuses: ["pending", "uploading", "failed_retryable", "failed_permanent"] } as const;
+
 export async function readOfflineQueueStatus(
   store: OfflineStore,
 ): Promise<OfflineQueueStatus> {
@@ -395,7 +397,7 @@ export class OfflineSyncEngine {
       return;
     }
 
-    void this.store.listOutbox().then((records) => {
+    void this.store.listOutbox(UNFINISHED_OUTBOX).then((records) => {
       if (!this.listening) return;
       const now = this.now().getTime();
       const attempts = records.filter(supported).flatMap((record) => {
@@ -411,11 +413,15 @@ export class OfflineSyncEngine {
         // A hotspot may stay connected while the local server is unavailable.
         const due = attempts.some((time) => time <= now);
         if (due || attempts.length === 0) attempts.push(now + this.retryBaseMs);
-      } else if (records.some((record) =>
-        supported(record) && record.status === "pending" &&
-        (record.kind === "capture" || record.capture_client_ids.length === 0)
-      )) {
-        attempts.push(now + this.retryBaseMs);
+      } else {
+        const waitingCaptures = new Set(records.flatMap((record) =>
+          record.kind === "capture" && record.status !== "failed_permanent" ? [record.client_capture_id] : [],
+        ));
+        if (records.some((record) =>
+          supported(record) && record.status === "pending" &&
+          (record.kind === "capture" || record.capture_client_ids.length !== 1 ||
+            !waitingCaptures.has(record.capture_client_ids[0]))
+        )) attempts.push(now + this.retryBaseMs);
       }
       const nextAttempt = attempts
         .map((time) => offline && time <= now ? now + this.retryBaseMs : time)
@@ -577,8 +583,9 @@ export class OfflineSyncEngine {
     return new Date(this.now().getTime() + Math.round(baseDelay * jitter)).toISOString();
   }
 
-  private async recoverInterruptedUploads(records: OutboxRecord[]): Promise<void> {
+  private async recoverInterruptedUploads(records: OutboxRecord[]): Promise<boolean> {
     const staleBefore = this.now().getTime() - this.staleUploadMs;
+    let foundInterrupted = false;
     for (const record of records) {
       if (
         !supported(record) ||
@@ -587,6 +594,7 @@ export class OfflineSyncEngine {
       ) {
         continue;
       }
+      foundInterrupted = true;
       try {
         await this.transition(record, {
           status: "failed_retryable",
@@ -600,6 +608,7 @@ export class OfflineSyncEngine {
         if (!(error instanceof OutboxValidationError)) throw error;
       }
     }
+    return foundInterrupted;
   }
 
   private async run(): Promise<SyncRunResult> {
@@ -612,34 +621,24 @@ export class OfflineSyncEngine {
       waitingEvents,
     });
 
-    let records = await this.store.listOutbox();
-    await this.recoverInterruptedUploads(records);
-    records = await this.store.listOutbox();
+    let records = await this.store.listOutbox(UNFINISHED_OUTBOX);
+    if (await this.recoverInterruptedUploads(records)) {
+      records = await this.store.listOutbox(UNFINISHED_OUTBOX);
+    }
 
     let waitingEvents = records.filter(
-      (record) => record.kind === "event" && !["uploaded", "failed_permanent"].includes(record.status),
+      (record) => record.kind === "event" && record.status !== "failed_permanent",
     ).length;
-    const captures = new Map(
-      records.filter((record) => record.kind === "capture")
-        .map((record) => [record.client_capture_id, record]),
-    );
     const priority = (record: OutboxRecord) =>
       record.kind === "capture" ? 1 : record.capture_client_ids.length === 0 ? 0 : 2;
+    const now = this.now();
     const ready = records
-      .filter((record) => supported(record) && isRetryDue(record, this.now()))
+      .filter((record) => supported(record) && isRetryDue(record, now))
       .sort((left, right) => priority(left) - priority(right));
 
     if (ready.length === 0) {
-      const hasUnfinishedRecords = records.some(
-        (record) => record.status !== "uploaded",
-      );
-      const state =
-        records.length === 0
-          ? "idle"
-          : hasUnfinishedRecords
-            ? "partial"
-            : "completed";
-      return emptyResult(state, waitingEvents);
+      if (records.length > 0) return emptyResult("partial", waitingEvents);
+      return emptyResult(await this.store.hasUploadedRecords() ? "completed" : "idle");
     }
 
     let token: string | null;
@@ -667,7 +666,7 @@ export class OfflineSyncEngine {
     for (const candidate of ready) {
       let captureId: string | null = null;
       if (candidate.kind === "event" && candidate.capture_client_ids.length > 0) {
-        const local = captures.get(candidate.capture_client_ids[0]);
+        const local = await this.store.getCapture(candidate.capture_client_ids[0]);
         if (candidate.capture_client_ids.length > 1 || !local || local.status === "failed_permanent") {
           await this.transition(candidate, {
             status: "failed_permanent",
@@ -693,10 +692,9 @@ export class OfflineSyncEngine {
       try {
         if (claimed.kind === "capture") {
           const receipt = await this.uploadCapture(claimed, token);
-          const saved = await this.store.transitionCapture(claimed.client_capture_id, {
+          await this.store.transitionCapture(claimed.client_capture_id, {
             status: "uploaded", server_id: receipt.id, photo_uniqueness: receipt.uniqueness,
           });
-          captures.set(saved.client_capture_id, saved);
           uploadedCaptures += 1;
         } else {
           const receipt = await this.uploadScan(claimed, captureId, token);
@@ -709,12 +707,11 @@ export class OfflineSyncEngine {
       } catch (error) {
         const failure = toFailure(error);
         if (isPermanentError(error)) {
-          const failed = await this.transition(claimed, {
+          await this.transition(claimed, {
             status: "failed_permanent",
             last_error: failure,
           });
-          if (failed.kind === "capture") captures.set(failed.client_capture_id, failed);
-          else waitingEvents -= 1;
+          if (claimed.kind === "event") waitingEvents -= 1;
           permanentFailures += 1;
           continue;
         }

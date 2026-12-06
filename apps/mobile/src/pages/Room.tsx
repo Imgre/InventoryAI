@@ -5,13 +5,21 @@ import { api, message } from "../api";
 import type { AssignmentDTO, ScanDTO, SnapshotDTO } from "../offline";
 import { uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
 
+const PAGE_SIZE = 50;
+
 export default function Room() {
   const { id = "" } = useParams();
+  return <RoomContent key={id} id={id} />;
+}
+
+function RoomContent({ id }: { id: string }) {
   const { session, store, sync } = useWorkspace();
   const [assignment, setAssignment] = useState<AssignmentDTO | null>(null);
   const [snapshot, setSnapshot] = useState<SnapshotDTO | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [assetLimit, setAssetLimit] = useState(PAGE_SIZE);
+  const [recordLimit, setRecordLimit] = useState(PAGE_SIZE);
   const records = useRoomOutbox(id);
 
   useEffect(() => {
@@ -74,7 +82,7 @@ export default function Room() {
           <h2>Список имущества</h2>
           {snapshot.assets.length === 0 && <p>В реестре помещения нет объектов с номерами.</p>}
           <div className="list">
-            {snapshot.assets.map((asset) => (
+            {snapshot.assets.slice(0, assetLimit).map((asset) => (
               <article className="card media-card" key={asset.id}>
                 <span className="media-icon"><Box size={20} aria-hidden="true" /></span>
                 <div className="media-body">
@@ -85,6 +93,11 @@ export default function Room() {
                 </div>
               </article>
             ))}
+            {snapshot.assets.length > assetLimit && (
+              <button type="button" className="btn btn-secondary" onClick={() => setAssetLimit(assetLimit + PAGE_SIZE)}>
+                Показать ещё имущество
+              </button>
+            )}
           </div>
         </>
       )}
@@ -95,13 +108,18 @@ export default function Room() {
             <button type="button" className="btn btn-quiet" onClick={sync}><Upload size={16} /> Отправить</button>
           </div>
           <ul className="list unstyled">
-            {records.map((record) => (
+            {records.slice(0, recordLimit).map((record) => (
               <li className="card" key={record.kind === "capture" ? record.client_capture_id : record.client_event_id}>
                 <h3>{record.kind === "capture" ? "Фотография" : record.scan_receipt?.asset?.name ??
                   (record.event_kind === "scan" ? (record.payload as ScanDTO).code : "Событие")}</h3>
                 <p>{uploadStatus(record)}</p>
               </li>
             ))}
+            {records.length > recordLimit && (
+              <li><button type="button" className="btn btn-secondary" onClick={() => setRecordLimit(recordLimit + PAGE_SIZE)}>
+                Показать ещё записи
+              </button></li>
+            )}
           </ul>
         </>
       )}

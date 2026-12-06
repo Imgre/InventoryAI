@@ -98,6 +98,19 @@ describe("OfflineSyncEngine", () => {
     vi.restoreAllMocks();
   });
 
+  it("recognizes an empty or fully uploaded queue without probing the server", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const engine = createEngine(store, fetcher);
+    expect((await engine.syncOnce()).state).toBe("idle");
+
+    await store.enqueueCapture(captureInput());
+    await store.transitionCapture(CAPTURE_ID, { status: "uploading" });
+    await store.transitionCapture(CAPTURE_ID, { status: "uploaded", server_id: SERVER_ID });
+
+    expect((await engine.syncOnce()).state).toBe("completed");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("uploads a photo as multipart and saves the server receipt", async () => {
     await store.enqueueCapture(captureInput());
     const calls: Array<{ url: string; init: RequestInit }> = [];
@@ -308,6 +321,35 @@ describe("OfflineSyncEngine", () => {
       server_capture_id: SERVER_ID,
       attempt_count: 2,
     });
+  });
+
+  it("sends a linked scan queued during an active photo upload", async () => {
+    await store.enqueueCapture(captureInput());
+    vi.stubGlobal("window", new EventTarget());
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/health")) return jsonResponse({ status: "ok" });
+      if (url.endsWith("/captures")) {
+        await store.enqueueEvent(eventInput());
+        return jsonResponse(receipt(), 201);
+      }
+      expect(JSON.parse(String(init?.body))).toMatchObject({ capture_id: SERVER_ID });
+      return jsonResponse({
+        id: SERVER_ID, client_event_id: EVENT_ID, assignment_id: ASSIGNMENT_ID,
+        created_at_server: FIXED_NOW.toISOString(), match_status: "unknown", asset: null,
+      }, 201);
+    };
+    const engine = createEngine(store, fetcher, { retryBaseMs: 10 });
+    try {
+      engine.start();
+      await vi.waitFor(async () => {
+        await expect(store.getEvent(EVENT_ID)).resolves.toMatchObject({ status: "uploaded" });
+      });
+    } finally {
+      engine.stop();
+      await engine.drain();
+      vi.unstubAllGlobals();
+    }
   });
 
   it("pauses when the health endpoint reports an expired session", async () => {

@@ -28,8 +28,8 @@ export function useRoomOutbox(id: string) {
   useEffect(() => {
     let active = true;
     const refresh = () => {
-      void store.then((db) => db.listOutbox()).then((items) => {
-        if (active) setRecords(items.filter((item) => item.assignment_id === id).reverse());
+      void store.then((db) => db.listOutbox({ assignmentId: id })).then((items) => {
+        if (active) setRecords(items.reverse());
       }).catch(() => undefined);
     };
     window.addEventListener(OUTBOX_CHANGED, refresh);

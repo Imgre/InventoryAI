@@ -25,3 +25,13 @@ class CaptureRepository:
         # Reserve the client ID in PostgreSQL before writing the object.
         self.session.add(capture)
         self.session.flush()
+
+    def hashes(self, assignment_id: UUID) -> list[tuple[str, str | None]]:
+        return [
+            (sha256, phash)
+            for sha256, phash in self.session.execute(
+                select(Capture.sha256, Capture.phash).where(
+                    Capture.assignment_id == assignment_id
+                )
+            )
+        ]

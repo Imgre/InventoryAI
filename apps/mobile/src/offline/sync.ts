@@ -2,8 +2,12 @@ import { OutboxValidationError, OfflineStore } from "./outbox";
 import type {
   CaptureOutboxRecord,
   CaptureReceiptDTO,
+  EventOutboxRecord,
   OutboxFailure,
   OutboxRecord,
+  ScanDTO,
+  ScanReceiptDTO,
+  StatusUpdate,
 } from "./types";
 
 const UUID_PATTERN =
@@ -30,6 +34,7 @@ export type SyncState =
 export interface SyncRunResult {
   state: SyncState;
   uploadedCaptures: number;
+  uploadedScans: number;
   retryingCaptures: number;
   permanentFailures: number;
   waitingEvents: number;
@@ -56,6 +61,7 @@ export interface OfflineSyncOptions {
   retryMaxMs?: number;
   requestTimeoutMs?: number;
   staleUploadMs?: number;
+  onResult?: (result: SyncRunResult) => void;
 }
 
 interface ApiErrorBody {
@@ -233,13 +239,17 @@ function isServerUnavailable(error: unknown): boolean {
   );
 }
 
-function isRetryDue(record: CaptureOutboxRecord, now: Date): boolean {
+function isRetryDue(record: OutboxRecord, now: Date): boolean {
   return (
     record.status === "pending" ||
     (record.status === "failed_retryable" &&
       (record.next_attempt_at === null ||
         Date.parse(record.next_attempt_at) <= now.getTime()))
   );
+}
+
+function supported(record: OutboxRecord): boolean {
+  return record.kind === "capture" || record.event_kind === "scan";
 }
 
 export async function readOfflineQueueStatus(
@@ -316,7 +326,7 @@ export class OfflineSyncEngine {
     const baseUrl = options.apiBaseUrl.trim();
     if (!baseUrl) throw new Error("apiBaseUrl не может быть пустым.");
     this.options = { ...options, apiBaseUrl: baseUrl };
-    this.fetcher = options.fetcher ?? fetch;
+    this.fetcher = options.fetcher ?? globalThis.fetch.bind(globalThis);
     this.now = options.now ?? (() => new Date());
     this.random = options.random ?? Math.random;
     this.retryBaseMs = options.retryBaseMs ?? DEFAULT_RETRY_BASE_MS;
@@ -335,9 +345,14 @@ export class OfflineSyncEngine {
   syncOnce(): Promise<SyncRunResult> {
     if (this.activeRun) return this.activeRun;
     this.clearRetryTimer();
-    this.activeRun = this.run().finally(() => {
+    let state: SyncState | undefined;
+    this.activeRun = this.run().then((result) => {
+      state = result.state;
+      this.options.onResult?.(result);
+      return result;
+    }).finally(() => {
       this.activeRun = null;
-      this.scheduleRetry();
+      if (state !== "auth_required") this.scheduleRetry(state === "offline");
     });
     return this.activeRun;
   }
@@ -362,6 +377,10 @@ export class OfflineSyncEngine {
     this.listening = false;
   }
 
+  async drain(): Promise<void> {
+    await this.activeRun;
+  }
+
   private clearRetryTimer(): void {
     if (this.retryTimer !== null) {
       clearTimeout(this.retryTimer);
@@ -369,7 +388,7 @@ export class OfflineSyncEngine {
     }
   }
 
-  private scheduleRetry(): void {
+  private scheduleRetry(offline: boolean): void {
     if (!this.listening) return;
     if (typeof document !== "undefined" && document.visibilityState !== "visible") {
       this.clearRetryTimer();
@@ -379,19 +398,33 @@ export class OfflineSyncEngine {
     void this.store.listOutbox().then((records) => {
       if (!this.listening) return;
       const now = this.now().getTime();
-      const nextAttempt = records
-        .filter(
-          (record) =>
-            record.status === "failed_retryable" &&
-            record.next_attempt_at !== null,
-        )
-        .map((record) => Date.parse(record.next_attempt_at as string))
-        .filter((timestamp) => Number.isFinite(timestamp) && timestamp > now)
+      const attempts = records.filter(supported).flatMap((record) => {
+        if (record.status === "uploading") {
+          return [Date.parse(record.updated_at) + this.staleUploadMs];
+        }
+        if (record.status === "failed_retryable" && record.next_attempt_at !== null) {
+          return [Date.parse(record.next_attempt_at)];
+        }
+        return [];
+      });
+      if (offline) {
+        // A hotspot may stay connected while the local server is unavailable.
+        const due = attempts.some((time) => time <= now);
+        if (due || attempts.length === 0) attempts.push(now + this.retryBaseMs);
+      } else if (records.some((record) =>
+        supported(record) && record.status === "pending" &&
+        (record.kind === "capture" || record.capture_client_ids.length === 0)
+      )) {
+        attempts.push(now + this.retryBaseMs);
+      }
+      const nextAttempt = attempts
+        .map((time) => offline && time <= now ? now + this.retryBaseMs : time)
+        .filter(Number.isFinite)
         .sort((left, right) => left - right)[0];
 
       if (nextAttempt === undefined) return;
       this.clearRetryTimer();
-      const delay = Math.min(2_147_483_647, nextAttempt - now);
+      const delay = Math.max(1, Math.min(2_147_483_647, nextAttempt - now));
       this.retryTimer = setTimeout(() => {
         this.retryTimer = null;
         void this.syncOnce();
@@ -427,7 +460,7 @@ export class OfflineSyncEngine {
         error instanceof DOMException && error.name === "AbortError"
           ? "TIMEOUT"
           : "NETWORK",
-        "Сервер недоступен. Фотографии останутся в очереди.",
+        "Сервер недоступен. Записи останутся в очереди.",
         true,
       );
     }
@@ -499,6 +532,41 @@ export class OfflineSyncEngine {
     return validateReceipt(body, capture);
   }
 
+  private async uploadScan(
+    event: EventOutboxRecord, captureId: string | null, token: string,
+  ): Promise<ScanReceiptDTO> {
+    const scan = event.payload as ScanDTO;
+    const response = await this.request(
+      apiUrl(this.options.apiBaseUrl, "/observations/scans"),
+      {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ ...scan, capture_id: captureId ?? scan.capture_id }),
+      },
+    );
+    const data = await readJson(response);
+    if (!response.ok) throw httpError(response.status, data);
+    const receipt = data as Partial<ScanReceiptDTO> | null;
+    if (
+      typeof receipt?.id !== "string" || !UUID_PATTERN.test(receipt.id) ||
+      receipt.client_event_id !== event.client_event_id ||
+      receipt.assignment_id !== event.assignment_id ||
+      !receipt.created_at_server || !Number.isFinite(Date.parse(receipt.created_at_server)) ||
+      (receipt.match_status === "matched"
+        ? !receipt.asset?.id || !receipt.asset.name || !receipt.asset.inventory_number
+        : !["unknown", "ambiguous"].includes(receipt.match_status ?? "") || receipt.asset !== null)
+    ) {
+      throw new SyncRequestError("INVALID_RECEIPT", "Сервер вернул некорректную квитанцию о скане.", true);
+    }
+    return receipt as ScanReceiptDTO;
+  }
+
+  private transition(record: OutboxRecord, update: StatusUpdate) {
+    return record.kind === "capture"
+      ? this.store.transitionCapture(record.client_capture_id, update)
+      : this.store.transitionEvent(record.client_event_id, update);
+  }
+
   private retryTime(attemptCount: number): string {
     const exponent = Math.max(0, Math.min(attemptCount - 1, 20));
     const baseDelay = Math.min(
@@ -513,18 +581,18 @@ export class OfflineSyncEngine {
     const staleBefore = this.now().getTime() - this.staleUploadMs;
     for (const record of records) {
       if (
-        record.kind !== "capture" ||
+        !supported(record) ||
         record.status !== "uploading" ||
         Date.parse(record.updated_at) > staleBefore
       ) {
         continue;
       }
       try {
-        await this.store.transitionCapture(record.client_capture_id, {
+        await this.transition(record, {
           status: "failed_retryable",
           last_error: {
             code: "INTERRUPTED",
-            message: "Загрузка прервалась до получения ответа сервера.",
+            message: "Отправка прервалась до получения ответа сервера.",
           },
           next_attempt_at: this.now().toISOString(),
         });
@@ -538,6 +606,7 @@ export class OfflineSyncEngine {
     const emptyResult = (state: SyncState, waitingEvents = 0): SyncRunResult => ({
       state,
       uploadedCaptures: 0,
+      uploadedScans: 0,
       retryingCaptures: 0,
       permanentFailures: 0,
       waitingEvents,
@@ -547,17 +616,20 @@ export class OfflineSyncEngine {
     await this.recoverInterruptedUploads(records);
     records = await this.store.listOutbox();
 
-    const waitingEvents = records.filter(
-      (record) => record.kind === "event" && record.status !== "uploaded",
+    let waitingEvents = records.filter(
+      (record) => record.kind === "event" && !["uploaded", "failed_permanent"].includes(record.status),
     ).length;
-    const readyCaptures = records
-      .filter(
-        (record): record is CaptureOutboxRecord =>
-          record.kind === "capture" && isRetryDue(record, this.now()),
-      )
-      .sort((left, right) => left.created_at.localeCompare(right.created_at));
+    const captures = new Map(
+      records.filter((record) => record.kind === "capture")
+        .map((record) => [record.client_capture_id, record]),
+    );
+    const priority = (record: OutboxRecord) =>
+      record.kind === "capture" ? 1 : record.capture_client_ids.length === 0 ? 0 : 2;
+    const ready = records
+      .filter((record) => supported(record) && isRetryDue(record, this.now()))
+      .sort((left, right) => priority(left) - priority(right));
 
-    if (readyCaptures.length === 0) {
+    if (ready.length === 0) {
       const hasUnfinishedRecords = records.some(
         (record) => record.status !== "uploaded",
       );
@@ -586,15 +658,31 @@ export class OfflineSyncEngine {
     }
 
     let uploadedCaptures = 0;
+    let uploadedScans = 0;
     let retryingCaptures = 0;
     let permanentFailures = 0;
     let authRequired = false;
     let connectionLost = false;
 
-    for (const candidate of readyCaptures) {
-      let claimed: CaptureOutboxRecord;
+    for (const candidate of ready) {
+      let captureId: string | null = null;
+      if (candidate.kind === "event" && candidate.capture_client_ids.length > 0) {
+        const local = captures.get(candidate.capture_client_ids[0]);
+        if (candidate.capture_client_ids.length > 1 || !local || local.status === "failed_permanent") {
+          await this.transition(candidate, {
+            status: "failed_permanent",
+            last_error: { code: "CAPTURE_UNAVAILABLE", message: "Связанная фотография недоступна." },
+          });
+          permanentFailures += 1;
+          waitingEvents -= 1;
+          continue;
+        }
+        if (local.status !== "uploaded") continue;
+        captureId = local.server_capture_id;
+      }
+      let claimed: OutboxRecord;
       try {
-        claimed = await this.store.transitionCapture(candidate.client_capture_id, {
+        claimed = await this.transition(candidate, {
           status: "uploading",
         });
       } catch (error) {
@@ -603,31 +691,42 @@ export class OfflineSyncEngine {
       }
 
       try {
-        const receipt = await this.uploadCapture(claimed, token);
-        await this.store.transitionCapture(candidate.client_capture_id, {
-          status: "uploaded",
-          server_id: receipt.id,
-        });
-        uploadedCaptures += 1;
+        if (claimed.kind === "capture") {
+          const receipt = await this.uploadCapture(claimed, token);
+          const saved = await this.store.transitionCapture(claimed.client_capture_id, {
+            status: "uploaded", server_id: receipt.id, photo_uniqueness: receipt.uniqueness,
+          });
+          captures.set(saved.client_capture_id, saved);
+          uploadedCaptures += 1;
+        } else {
+          const receipt = await this.uploadScan(claimed, captureId, token);
+          await this.transition(claimed, {
+            status: "uploaded", server_id: receipt.id, scan_receipt: receipt,
+          });
+          uploadedScans += 1;
+          waitingEvents -= 1;
+        }
       } catch (error) {
         const failure = toFailure(error);
         if (isPermanentError(error)) {
-          await this.store.transitionCapture(candidate.client_capture_id, {
+          const failed = await this.transition(claimed, {
             status: "failed_permanent",
             last_error: failure,
           });
+          if (failed.kind === "capture") captures.set(failed.client_capture_id, failed);
+          else waitingEvents -= 1;
           permanentFailures += 1;
           continue;
         }
 
-        await this.store.transitionCapture(candidate.client_capture_id, {
+        await this.transition(claimed, {
           status: "failed_retryable",
           last_error: failure,
           next_attempt_at: isAuthError(error)
             ? null
             : this.retryTime(claimed.attempt_count),
         });
-        retryingCaptures += 1;
+        if (claimed.kind === "capture") retryingCaptures += 1;
 
         if (isAuthError(error)) {
           authRequired = true;
@@ -651,6 +750,7 @@ export class OfflineSyncEngine {
     return {
       state,
       uploadedCaptures,
+      uploadedScans,
       retryingCaptures,
       permanentFailures,
       waitingEvents,

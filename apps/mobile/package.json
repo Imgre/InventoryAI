@@ -8,8 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "test:offline": "vitest run src/offline/*.test.ts",
-    "test:offline:watch": "vitest src/offline/*.test.ts",
+    "test:offline": "vitest run src/offline",
+    "test:offline:watch": "vitest src/offline",
     "typecheck": "tsc -b --pretty false"
   },
   "devDependencies": {

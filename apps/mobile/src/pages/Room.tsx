@@ -1,71 +1,107 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Camera, ArrowLeft, CheckCircle, QrCode } from 'lucide-react';
-
-const MOCK_ASSETS = [
-  { id: 'a1', name: 'Стол офисный', inv: 'INV-001' },
-  { id: 'a2', name: 'Стул', inv: 'INV-002' },
-  { id: 'a3', name: 'Монитор', inv: 'INV-003' },
-];
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Camera, QrCode } from "lucide-react";
+import { api, message } from "../api";
+import type { AssignmentDTO, ScanDTO, SnapshotDTO } from "../offline";
+import { uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
 
 export default function Room() {
-  const navigate = useNavigate();
-  const [photo, setPhoto] = useState<string | null>(null);
+  const { id = "" } = useParams();
+  const { session, store, sync } = useWorkspace();
+  const [assignment, setAssignment] = useState<AssignmentDTO | null>(null);
+  const [snapshot, setSnapshot] = useState<SnapshotDTO | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const records = useRoomOutbox(id);
 
-  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      const imageUrl = URL.createObjectURL(file);
-      setPhoto(imageUrl);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const db = await store;
+      const item = await db.getAssignment(id);
+      if (active) setAssignment(item);
+      const cached = await db.getSnapshot(id);
+      const data = cached ?? await api<SnapshotDTO>(`/assignments/${id}/snapshot`, session.token);
+      if (!cached) await db.cacheSnapshot(data);
+      if (active) setSnapshot(data);
+    })().catch((error) => { if (active) setError(message(error)); });
+    return () => { active = false; };
+  }, [id, session, store]);
+
+  const savePhoto = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setError("");
+    setBusy(true);
+    try {
+      await (await store).enqueueCapture({
+        assignment_id: id,
+        file,
+        captured_at_client: new Date().toISOString(),
+      });
+      sync();
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      setBusy(false);
     }
   };
 
+  const canRecord = session.role === "inspector" &&
+    assignment?.status !== "submitted" && assignment?.status !== "reviewed";
+
   return (
-    <div className="container">
-      <button className="btn btn-back" onClick={() => navigate('/assignments')}>
-        <ArrowLeft size={20} /> Назад
-      </button>
-      <h1>Аудитория 101</h1>
-
-      <div className="camera-section">
-        {photo ? (
-          <div className="photo-preview-container">
-            <img src={photo} alt="Снимок" className="photo-preview" />
-            <p className="success-text"><CheckCircle size={16} /> Фото добавлено в очередь</p>
-            <button className="btn btn-secondary" onClick={() => setPhoto(null)}>Сделать еще</button>
-          </div>
-        ) : (
-          <label className="btn btn-primary btn-large camera-label">
-            <Camera size={24} /> Сделать фото
-            <input
-              type="file"
-              accept="image/*"
-              capture="environment"
-              onChange={handlePhotoUpload}
-              className="hidden-input"
-            />
+    <main className="container">
+      <Link className="btn btn-back" to="/assignments"><ArrowLeft size={20} /> К заданиям</Link>
+      <h1>{assignment?.room_label ?? "Помещение"}</h1>
+      {error && <p className="notice" role="alert">{error}</p>}
+      {!snapshot && !error && <p role="status">Загружаем реестр…</p>}
+      {snapshot && canRecord && (
+        <div className="camera-section">
+          <Link className="btn btn-primary btn-large" to={`/room/${id}/scanner`}>
+            <QrCode size={24} /> Сканировать код
+          </Link>
+          <label className="btn btn-secondary btn-large camera-label">
+            <Camera size={24} /> {busy ? "Сохраняем фото…" : "Сделать фото"}
+            <input type="file" accept="image/jpeg,image/png" capture="environment"
+              onChange={savePhoto} aria-label="Сделать фото" className="hidden-input" disabled={busy} />
           </label>
-        )}
-
-        {/* Кнопка сканера */}
-        <button
-          className="btn btn-secondary btn-large"
-          style={{ marginTop: '10px' }}
-          onClick={() => navigate('/scanner')}
-        >
-          <QrCode size={24} /> Сканировать код
-        </button>
-      </div>
-
-      <h2>Список имущества</h2>
-      <div className="list">
-        {MOCK_ASSETS.map((asset) => (
-          <div key={asset.id} className="card">
-            <h3>{asset.name}</h3>
-            <p>Инв. номер: {asset.inv}</p>
+        </div>
+      )}
+      {snapshot && (
+        <>
+          <h2>Список имущества</h2>
+          {snapshot.assets.length === 0 && <p>В реестре помещения нет объектов с номерами.</p>}
+          <div className="list">
+            {snapshot.assets.map((asset) => (
+              <article className="card" key={asset.id}>
+                <h3>{asset.name}</h3>
+                <p>Инв. номер {asset.inventory_number}</p>
+                {asset.model && <p>Модель {asset.model}</p>}
+                {asset.serial_number && <p>Серийный номер {asset.serial_number}</p>}
+              </article>
+            ))}
           </div>
-        ))}
-      </div>
-    </div>
+        </>
+      )}
+      {records.length > 0 && (
+        <>
+          <div className="toolbar">
+            <h2>Записи на этом телефоне</h2>
+            <button type="button" className="btn btn-back" onClick={sync}>Отправить</button>
+          </div>
+          <ul className="list unstyled">
+            {records.map((record) => (
+              <li className="card" key={record.kind === "capture" ? record.client_capture_id : record.client_event_id}>
+                <h3>{record.kind === "capture" ? "Фотография" : record.scan_receipt?.asset?.name ??
+                  (record.event_kind === "scan" ? (record.payload as ScanDTO).code : "Событие")}</h3>
+                <p>{uploadStatus(record)}</p>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </main>
   );
 }

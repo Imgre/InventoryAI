@@ -69,7 +69,7 @@ export interface ScanDTO {
   created_at_client: ISODateTime | null;
   capture_id: UUID | null;
   code: string;
-  code_type: "qr" | "barcode" | "ocr" | "manual";
+  code_type: "qr" | "barcode" | "manual";
 }
 
 export interface CountObservationDTO {
@@ -167,6 +167,7 @@ export interface CaptureOutboxRecord extends OutboxMetadata {
   longitude: number | null;
   accuracy_m: number | null;
   server_capture_id: UUID | null;
+  photo_uniqueness?: PhotoUniqueness | null;
 }
 
 export interface EventOutboxRecord extends OutboxMetadata {
@@ -177,6 +178,7 @@ export interface EventOutboxRecord extends OutboxMetadata {
   payload: EventPayload;
   capture_client_ids: UUID[];
   server_event_id: UUID | null;
+  scan_receipt?: ScanReceiptDTO;
 }
 
 export type OutboxRecord = CaptureOutboxRecord | EventOutboxRecord;
@@ -188,13 +190,22 @@ export interface CaptureReceiptDTO {
   sha256: string;
   received_at_server: ISODateTime;
   status: "queued" | "processing" | "completed" | "failed";
+  phash?: string | null;
+  uniqueness?: PhotoUniqueness | null;
 }
+
+export type PhotoUniqueness = "unique" | "exact_duplicate" | "similar";
 
 export interface EventReceiptDTO {
   id: UUID;
   client_event_id: UUID;
   assignment_id: UUID;
   created_at_server: ISODateTime;
+}
+
+export interface ScanReceiptDTO extends EventReceiptDTO {
+  match_status: "matched" | "unknown" | "ambiguous";
+  asset: AssetDTO | null;
 }
 
 export interface EnqueueCaptureInput {
@@ -221,4 +232,6 @@ export interface StatusUpdate {
   last_error?: OutboxFailure | null;
   next_attempt_at?: ISODateTime | null;
   server_id?: UUID;
+  scan_receipt?: ScanReceiptDTO;
+  photo_uniqueness?: PhotoUniqueness | null;
 }

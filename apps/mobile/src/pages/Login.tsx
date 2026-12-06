@@ -1,15 +1,23 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { login, message, type Session } from '../api';
 
-export default function Login() {
+export default function Login({ onLogin }: { onLogin: (session: Session) => void }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const navigate = useNavigate();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Пока просто переходим на экран заданий
-    navigate('/assignments');
+    setError("");
+    setBusy(true);
+    try {
+      onLogin(await login(username.trim(), password));
+    } catch (error) {
+      setError(message(error));
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -19,6 +27,8 @@ export default function Login() {
         <input
           type="text"
           placeholder="Логин"
+          aria-label="Логин"
+          autoComplete="username"
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           required
@@ -26,11 +36,14 @@ export default function Login() {
         <input
           type="password"
           placeholder="Пароль"
+          aria-label="Пароль"
+          autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
-        <button type="submit" className="btn btn-primary">Войти</button>
+        {error && <p role="alert">{error}</p>}
+        <button type="submit" className="btn btn-primary" disabled={busy}>Войти</button>
       </form>
     </div>
   );

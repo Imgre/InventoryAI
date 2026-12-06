@@ -1,20 +1,83 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import Login from './pages/Login';
-import Assignments from './pages/Assignments';
-import Room from './pages/Room';
-import Scanner from './pages/Scanner';
-import Confirmation from './pages/Confirmation';
+import { useEffect, useMemo, useState } from "react";
+import { BrowserRouter, Navigate, Outlet, Route, Routes } from "react-router-dom";
+import { API_BASE, readSession, saveSession, type Session } from "./api";
+import { OFFLINE_DB_NAME, OfflineStore, OfflineSyncEngine } from "./offline";
+import { OUTBOX_CHANGED, WorkspaceContext, type Workspace } from "./workspace";
+import Login from "./pages/Login";
+import Assignments from "./pages/Assignments";
+import Room from "./pages/Room";
+import Scanner from "./pages/Scanner";
+
+function SignedIn({ session, signOut }: { session: Session; signOut: () => void }) {
+  const [notice, setNotice] = useState("");
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const store = OfflineStore.open(`${OFFLINE_DB_NAME}-${session.id}`);
+    const changed = () => window.dispatchEvent(new Event(OUTBOX_CHANGED));
+    const failed = () => {
+      if (active) setNotice("Не удалось открыть локальную очередь.");
+    };
+    const engine = store.then((db) => new OfflineSyncEngine(db, {
+      apiBaseUrl: API_BASE,
+      getAccessToken: () => session.token,
+      onResult: (result) => {
+        if (!active) return;
+        changed();
+        if (result.state === "auth_required") {
+          setNotice("Сеанс истёк. Войдите снова для отправки очереди.");
+        }
+      },
+    }));
+    void engine.then((value) => {
+      if (!active) return;
+      setWorkspace({
+        session, store, signOut,
+        sync: () => {
+          changed();
+          void value.syncOnce().catch(failed);
+        },
+      });
+      value.start();
+    }).catch(failed);
+    return () => {
+      active = false;
+      void engine.then(async (value) => {
+        value.stop();
+        await value.drain();
+        (await store).close();
+      }).catch(() => undefined);
+    };
+  }, [session, signOut]);
+
+  return (
+    <WorkspaceContext.Provider value={workspace}>
+      {notice && <div className="notice" role="alert">{notice} <button onClick={signOut}>Войти снова</button></div>}
+      {workspace
+        ? <Outlet />
+        : !notice && <main className="container"><p role="status">Открываем локальное хранилище…</p></main>}
+    </WorkspaceContext.Provider>
+  );
+}
 
 function App() {
+  const [session, setSession] = useState(readSession);
+  const actions = useMemo(() => ({
+    signIn: (value: Session) => { saveSession(value); setSession(value); },
+    signOut: () => { saveSession(null); setSession(null); },
+  }), []);
+
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={<Login />} />
-        <Route path="/assignments" element={<Assignments />} />
-        <Route path="/room" element={<Room />} />
-        <Route path="/scanner" element={<Scanner />} />
-        <Route path="/confirmation" element={<Confirmation />} />
-        <Route path="*" element={<Navigate to="/" />} />
+        <Route path="/" element={session ? <Navigate to="/assignments" replace /> : <Login onLogin={actions.signIn} />} />
+        <Route element={session ? <SignedIn key={session.id} session={session} signOut={actions.signOut} /> : <Navigate to="/" replace />}>
+          <Route path="/assignments" element={<Assignments />} />
+          <Route path="/room/:id" element={<Room />} />
+          <Route path="/room/:id/scanner" element={<Scanner />} />
+        </Route>
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

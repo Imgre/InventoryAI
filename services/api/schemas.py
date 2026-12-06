@@ -138,6 +138,28 @@ class CaptureReceipt(DTO):
     sha256: Sha256
     received_at_server: datetime
     status: CaptureStatus
+    phash: Annotated[str, Field(pattern=r"^[0-9a-f]{16}$")] | None = None
+    uniqueness: Literal["unique", "exact_duplicate", "similar"] | None = None
+
+
+class Scan(DTO):
+    assignment_id: UUID
+    client_event_id: UUID
+    created_at_client: (
+        Annotated[AwareDatetime, BeforeValidator(parse_client_time)] | None
+    )
+    capture_id: UUID | None
+    code: Annotated[str, Field(min_length=1, max_length=1024, pattern=r"\S")]
+    code_type: Literal["qr", "barcode", "manual"]
+
+
+class ScanReceipt(DTO):
+    id: UUID
+    client_event_id: UUID
+    assignment_id: UUID
+    created_at_server: datetime
+    match_status: Literal["matched", "unknown", "ambiguous"]
+    asset: Asset | None
 
 
 class AuditEvent(DTO):

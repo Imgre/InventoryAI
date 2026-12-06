@@ -15,10 +15,16 @@ from services.assignment_service.src.service.assignment_service import (
 from shared.errors import ApiError
 from shared.storage import IMAGE_TYPES, PhotoStorage
 
+from .photo_hash import SIMILAR_DISTANCE, perceptual_hash
+
 MAX_PHOTO_BYTES = 20 * 1024 * 1024
 
 
-def check_image(file: BinaryIO, expected_sha256: str, content_type: str | None) -> str:
+def check_image(
+    file: BinaryIO,
+    expected_sha256: str,
+    content_type: str | None,
+) -> tuple[str, str]:
     if content_type is None or content_type not in IMAGE_TYPES.values():
         raise ApiError(415, "Выберите фотографию в формате JPEG или PNG.")
     checksum = sha256()
@@ -41,12 +47,13 @@ def check_image(file: BinaryIO, expected_sha256: str, content_type: str | None) 
         file.seek(0)
         with Image.open(file, formats=list(IMAGE_TYPES)) as image:
             image.load()
+            phash = perceptual_hash(image)
     except (OSError, ValueError, SyntaxError, EOFError, Image.DecompressionBombError):
         raise ApiError(
             415, "Не удалось открыть изображение. Выберите файл JPEG или PNG."
         ) from None
     file.seek(0)
-    return content_type
+    return content_type, phash
 
 
 def replay(capture: Capture, body: CaptureUpload) -> tuple[CaptureReceipt, bool]:
@@ -71,7 +78,7 @@ class CaptureService:
             raise ApiError(403, "Загружать фотографии может только инспектор.")
         with self.uow() as uow:
             require_assignment(uow, actor, body.assignment_id)
-        content_type = check_image(file, body.sha256, content_type)
+        content_type, phash = check_image(file, body.sha256, content_type)
         try:
             with self.uow() as uow:
                 assignment = require_assignment(
@@ -83,10 +90,23 @@ class CaptureService:
                 if assignment.status not in ("assigned", "in_progress"):
                     raise ApiError(409, "Задание уже передано на сверку.")
 
+                previous = uow.captures.hashes(assignment.id)
+                uniqueness = "unique"
+                if any(sha == body.sha256 for sha, _ in previous):
+                    uniqueness = "exact_duplicate"
+                elif any(
+                    old is not None
+                    and (int(old, 16) ^ int(phash, 16)).bit_count() <= SIMILAR_DISTANCE
+                    for _, old in previous
+                ):
+                    uniqueness = "similar"
                 capture = Capture(
                     **body.model_dump(),
                     user_id=actor.id,
                     storage_key=f"captures/{actor.id}/{body.client_capture_id}/{body.sha256}",
+                    phash=phash,
+                    uniqueness=uniqueness,
+                    status="completed",
                 )
                 uow.captures.add(capture)
                 self.storage.put(capture.storage_key, file, content_type)
@@ -95,7 +115,12 @@ class CaptureService:
                     assignment.id,
                     actor.id,
                     "capture_uploaded",
-                    {"capture_id": str(capture.id), **body.model_dump(mode="json")},
+                    {
+                        "capture_id": str(capture.id),
+                        **body.model_dump(mode="json"),
+                        "phash": phash,
+                        "uniqueness": uniqueness,
+                    },
                 )
                 result = CaptureReceipt.model_validate(capture)
                 uow.commit()

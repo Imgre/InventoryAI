@@ -198,87 +198,13 @@ input {
   margin-top: 5px;
 }
 
-/* Стили для экрана ИИ */
-.ai-box {
-  border: 2px solid #e0d4f5;
-  background-color: #faf8ff;
-  border-radius: 12px;
-  padding: 20px;
-  margin-top: 20px;
-}
-
-.ai-header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 15px;
-}
-
-.ai-header h2 {
-  margin: 0;
-  color: #8a2be2;
-}
-
-.scanned-code {
-  font-size: 14px;
-  color: #666;
-  margin-bottom: 20px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #e0d4f5;
-}
-
-.ai-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 15px;
-  padding: 30px 0;
-  color: #8a2be2;
-}
-
-.spinner {
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-.ai-result-block {
-  background: white;
-  padding: 20px;
-  border-radius: 8px;
-  box-shadow: 0 2px 8px rgba(0,0,0,0.05);
-}
-
-.ai-actions {
-  display: flex;
-  gap: 10px;
-}
-
-.btn-success {
-  background-color: #28a745;
-  color: white;
-  flex: 1;
-}
-
-.btn-danger {
-  background-color: #dc3545;
-  color: white;
-  flex: 1;
-}
-
-/* Скрываем лишние элементы интерфейса библиотеки сканера */
-#reader__dashboard {
-  display: none !important;
-}
-
-#reader__scan_region {
-  min-height: 250px;
-}
-
-#reader img {
-  display: none; /* Скрываем логотип библиотеки */
-}
+.toolbar { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+a.btn, a.card { text-decoration: none; color: inherit; }
+a.btn-primary { color: white; }
+a.btn-back { color: #007bff; }
+.unstyled { list-style: none; }
+.notice { padding: 10px 12px; margin-bottom: 12px; background: #fff3cd; }
+.hint { color: #555; margin-bottom: 12px; }
+.reader { width: 100%; border-radius: 12px; overflow: hidden; margin-bottom: 12px; }
+.scan-result { overflow-wrap: anywhere; }
+.scan-result .btn, details .form { margin-top: 16px; }

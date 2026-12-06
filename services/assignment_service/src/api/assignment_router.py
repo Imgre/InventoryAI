@@ -1,11 +1,32 @@
 from uuid import UUID
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Response
 
 from services.api.dependencies import Actor, Assignments
-from services.api.schemas import Assignment, CreateAssignment, History, Snapshot
+from services.api.schemas import (
+    Assignment,
+    CreateAssignment,
+    History,
+    Scan,
+    ScanReceipt,
+    Snapshot,
+)
 
 router = APIRouter(prefix="/assignments")
+scan_router = APIRouter()
+
+
+@scan_router.post("/observations/scans", status_code=201, operation_id="recordScan")
+def record_scan(
+    body: Scan,
+    actor: Actor,
+    service: Assignments,
+    response: Response,
+) -> ScanReceipt:
+    receipt, created = service.record_scan(actor, body)
+    if not created:
+        response.status_code = 200
+    return receipt
 
 
 @router.get("", operation_id="listAssignments")

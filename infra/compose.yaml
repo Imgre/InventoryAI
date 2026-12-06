@@ -66,10 +66,20 @@ services:
       <<: *backend-dependencies
       migrate:
         condition: service_completed_successfully
-    ports:
-      - "127.0.0.1:${INVENTORY_HTTPS_PORT:-8443}:8443"
     volumes:
       - ../.local/jwt.pem:/run/keys/jwt.pem:ro
+    networks: [backend]
+
+  web:
+    image: inventory-photoverify-web:local
+    build:
+      context: ..
+      dockerfile: apps/mobile/Dockerfile
+    depends_on:
+      - api
+    ports:
+      - "${INVENTORY_BIND_IP:-127.0.0.1}:${INVENTORY_HTTPS_PORT:-8443}:8443"
+    volumes:
       - ../.local/tls-key.pem:/run/tls/key.pem:ro
       - ../.local/tls-cert.pem:/run/tls/cert.pem:ro
     networks: [default, backend]

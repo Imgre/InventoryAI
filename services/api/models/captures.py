@@ -26,6 +26,8 @@ class Capture(Identified, Base):
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     storage_key: Mapped[str] = mapped_column(unique=True)
     sha256: Mapped[str]
+    phash: Mapped[str | None]
+    uniqueness: Mapped[str | None]
     captured_at_client: Mapped[datetime | None]
     received_at_server: Mapped[datetime] = mapped_column(default=utc_now)
     latitude: Mapped[float | None]

@@ -576,6 +576,8 @@ export class OfflineStore {
               : null,
           updated_at: now(),
           ...(update.server_id ? { [serverIdField]: update.server_id } : {}),
+          ...(update.scan_receipt ? { scan_receipt: update.scan_receipt } : {}),
+          ...(update.photo_uniqueness ? { photo_uniqueness: update.photo_uniqueness } : {}),
         } as OutboxRecord;
 
         await requestResult(store.put(updated));

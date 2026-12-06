@@ -1,80 +1,184 @@
-import { useEffect, useState } from 'react';
-import { Html5Qrcode } from 'html5-qrcode';
-import { useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { Html5Qrcode, Html5QrcodeSupportedFormats, type Html5QrcodeResult } from "html5-qrcode";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft } from "lucide-react";
+import { matchInSnapshot, message } from "../api";
+import type { ScanDTO, SnapshotDTO } from "../offline";
+import { uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
 
-export default function Scanner() {
-  const navigate = useNavigate();
-  const [scanResult, setScanResult] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+const FORMATS = [
+  Html5QrcodeSupportedFormats.QR_CODE,
+  Html5QrcodeSupportedFormats.CODE_128,
+  Html5QrcodeSupportedFormats.CODE_39,
+  Html5QrcodeSupportedFormats.CODE_93,
+  Html5QrcodeSupportedFormats.EAN_13,
+  Html5QrcodeSupportedFormats.EAN_8,
+  Html5QrcodeSupportedFormats.UPC_A,
+  Html5QrcodeSupportedFormats.UPC_E,
+  Html5QrcodeSupportedFormats.ITF,
+  Html5QrcodeSupportedFormats.CODABAR,
+];
+type OnCode = (code: string, type: ScanDTO["code_type"]) => void;
+const codeType = (decoded: Html5QrcodeResult) =>
+  decoded.result.format?.format === Html5QrcodeSupportedFormats.QR_CODE ? "qr" : "barcode";
+
+function CameraReader({ onCode }: { onCode: OnCode }) {
+  const reader = useId();
+  const fileReader = useId();
+  const [error, setError] = useState("");
+  const [fileError, setFileError] = useState("");
+  const [manual, setManual] = useState("");
 
   useEffect(() => {
-    // Используем Html5Qrcode (без Scanner), чтобы управлять камерой напрямую
-    const html5QrCode = new Html5Qrcode("reader");
-
-    const startCamera = async () => {
-      try {
-        await html5QrCode.start(
-          { facingMode: "environment" }, // Задняя камера
-          {
-            fps: 10,
-            qrbox: { width: 250, height: 250 },
-          },
-          (decodedText) => {
-            // Успех! Код распознан
-            setScanResult(decodedText);
-            html5QrCode.stop().catch(err => console.error(err));
-          },
-          () => {
-            // Ошибки сканирования (когда код не в фокусе) игнорируем
-          }
-        );
-      } catch (err) {
-        setError("Не удалось получить доступ к камере. Разрешите доступ в настройках браузера.");
-        console.error(err);
+    let disposed = false;
+    let done = false;
+    let stop: (() => Promise<void>) | undefined;
+    const timer = window.setTimeout(() => {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setError("Камера доступна по HTTPS после установки сертификата сервера.");
+        return;
       }
-    };
-
-    startCamera();
-
-    // Очистка при переходе на другую страницу
+      const scanner = new Html5Qrcode(reader, { formatsToSupport: FORMATS, verbose: false });
+      const starting = scanner.start(
+        { facingMode: "environment" },
+        { fps: 12 },
+        (code, decoded) => {
+          if (disposed || done) return;
+          done = true;
+          onCode(code, codeType(decoded));
+        },
+        () => undefined,
+      );
+      stop = async () => {
+        await starting.catch(() => undefined);
+        if (scanner.isScanning) await scanner.stop();
+      };
+      void starting.catch((cause) => {
+        if (!disposed) setError("Камера недоступна. Проверьте разрешение в браузере или выберите изображение.");
+        console.warn("Camera start failed", cause);
+      });
+    }, 0);
     return () => {
-      if (html5QrCode.isScanning) {
-        html5QrCode.stop().catch(err => console.error("Failed to stop scanner", err));
-      }
+      disposed = true;
+      window.clearTimeout(timer);
+      void stop?.().catch(() => undefined);
     };
-  }, []);
+  }, [reader, onCode]);
+
+  async function scanFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setFileError("");
+    try {
+      const scanner = new Html5Qrcode(fileReader, { formatsToSupport: FORMATS, verbose: false });
+      const decoded = await scanner.scanFileV2(file, false);
+      onCode(decoded.decodedText, codeType(decoded));
+    } catch {
+      setFileError("Код на изображении не прочитан.");
+    }
+  }
 
   return (
-    <div className="container">
-      <button className="btn btn-back" onClick={() => navigate('/room')}>
-        <ArrowLeft size={20} /> Назад в аудиторию
-      </button>
-      <h1>Сканирование QR</h1>
+    <>
+      <p className="hint">Наведите камеру на QR-код или штрихкод.</p>
+      {error && <p role="alert" className="notice">{error}</p>}
+      <div id={reader} className="reader" />
+      <div id={fileReader} hidden />
+      <label className="btn btn-secondary btn-large camera-label">
+        Считать с изображения
+        <input aria-label="Считать с изображения" className="hidden-input" type="file" accept="image/*" onChange={scanFile} />
+      </label>
+      {fileError && <p role="alert" className="notice">{fileError}</p>}
+      <details>
+        <summary>Ввести код вручную</summary>
+        <form className="form" onSubmit={(event) => {
+          event.preventDefault();
+          if (manual.trim()) onCode(manual.trim(), "manual");
+        }}>
+          <input required aria-label="Код" maxLength={1024} value={manual} onChange={(event) => setManual(event.target.value)} />
+          <button type="submit" className="btn btn-secondary">Сохранить код</button>
+        </form>
+      </details>
+    </>
+  );
+}
 
-      {error && <p style={{ color: 'red', marginBottom: '10px' }}>{error}</p>}
+export default function Scanner() {
+  const { id = "" } = useParams();
+  const { store, sync } = useWorkspace();
+  const [scan, setScan] = useState<ScanDTO | null>(null);
+  const [snapshot, setSnapshot] = useState<SnapshotDTO | null>(null);
+  const [error, setError] = useState("");
+  const locked = useRef(false);
+  const records = useRoomOutbox(id);
 
-      {!scanResult ? (
-        <>
-          <p style={{ marginBottom: '20px', color: '#666' }}>
-            Наведите камеру на QR-код.
-          </p>
-          {/* Сюда библиотека вставит поток с камеры */}
-          <div id="reader" style={{ width: '100%', borderRadius: '12px', overflow: 'hidden' }}></div>
-        </>
-      ) : (
-        <div className="scan-result">
-          <p>✅ Распознан код:</p>
-          <strong>{scanResult}</strong>
-          <button
-            className="btn btn-primary"
-            style={{ marginTop: '15px', width: '100%' }}
-            onClick={() => navigate('/confirmation', { state: { code: scanResult } })}
-          >
-            Перейти к анализу ИИ
-          </button>
-        </div>
+  useEffect(() => {
+    let active = true;
+    void store.then((db) => db.getSnapshot(id)).then((data) => {
+      if (active) setSnapshot(data);
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [id, store]);
+
+  const recordScan = useCallback<OnCode>((value, type) => {
+    if (locked.current) return;
+    const code = value.trim();
+    if (!code || code.length > 1024) {
+      setError("Код должен содержать от 1 до 1024 символов.");
+      return;
+    }
+    locked.current = true;
+    setError("");
+    const payload: ScanDTO = {
+      assignment_id: id,
+      client_event_id: crypto.randomUUID(),
+      created_at_client: new Date().toISOString(),
+      capture_id: null,
+      code,
+      code_type: type,
+    };
+    setScan(payload);
+    void store.then((db) => db.enqueueEvent({
+      event_kind: "scan",
+      assignment_id: id,
+      client_event_id: payload.client_event_id,
+      payload,
+    })).then(sync).catch((error) => setError(message(error)));
+  }, [id, store, sync]);
+
+  const saved = records.find((item) => item.kind === "event" && item.client_event_id === scan?.client_event_id);
+  const receipt = saved?.kind === "event" ? saved.scan_receipt : undefined;
+  const localMatches = scan && snapshot ? matchInSnapshot(snapshot.assets, scan.code) : null;
+  const asset = receipt ? receipt.asset : localMatches?.length === 1 ? localMatches[0] : null;
+  const ambiguous = receipt ? receipt.match_status === "ambiguous" : (localMatches?.length ?? 0) > 1;
+
+  return (
+    <main className="container">
+      <Link className="btn btn-back" to={`/room/${id}`}><ArrowLeft size={20} /> К помещению</Link>
+      <h1>Сканирование кода</h1>
+      {error && <p role="alert" className="notice">{error}</p>}
+      {!scan ? <CameraReader onCode={recordScan} /> : (
+        <section className="scan-result" aria-live="polite">
+          <p>Считанный код <strong>{scan.code}</strong></p>
+          {asset ? (
+            <>
+              <h2>{asset.name}</h2>
+              <p>Инв. номер {asset.inventory_number}</p>
+              {asset.model && <p>Модель {asset.model}</p>}
+              {asset.serial_number && <p>Серийный номер {asset.serial_number}</p>}
+            </>
+          ) : (receipt || localMatches) && (
+            <p>{ambiguous ? "В реестре найдено несколько объектов с этим кодом." : "Код не найден в реестре помещения."}</p>
+          )}
+          {!error && <p role="status">{saved ? uploadStatus(saved) : "Сохраняем на телефоне…"}</p>}
+          <button type="button" className="btn btn-primary btn-large" onClick={() => {
+            locked.current = false;
+            setScan(null);
+            setError("");
+          }}>Сканировать ещё</button>
+        </section>
       )}
-    </div>
+    </main>
   );
 }

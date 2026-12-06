@@ -37,10 +37,32 @@ class AssignmentRepository:
         self.session.flush()
         self.session.add(snapshot)
 
-    def audit(self, id: UUID, actor_id: UUID, event_type: str, payload: dict) -> None:
-        self.session.add(
-            AuditEvent(
-                entity_id=id, actor_id=actor_id, event_type=event_type, payload=payload
+    def audit(
+        self,
+        id: UUID,
+        actor_id: UUID,
+        event_type: str,
+        payload: dict,
+        *,
+        client_event_id: UUID | None = None,
+    ) -> AuditEvent:
+        event = AuditEvent(
+            entity_id=id,
+            actor_id=actor_id,
+            event_type=event_type,
+            payload=payload,
+            client_event_id=client_event_id,
+        )
+        self.session.add(event)
+        return event
+
+    def audit_by_client(
+        self, actor_id: UUID, client_event_id: UUID
+    ) -> AuditEvent | None:
+        return self.session.scalar(
+            select(AuditEvent).where(
+                AuditEvent.actor_id == actor_id,
+                AuditEvent.client_event_id == client_event_id,
             )
         )
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Camera, QrCode } from "lucide-react";
+import { ArrowLeft, Box, Camera, QrCode, Upload } from "lucide-react";
 import { api, message } from "../api";
 import type { AssignmentDTO, ScanDTO, SnapshotDTO } from "../offline";
 import { uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
@@ -75,11 +75,14 @@ export default function Room() {
           {snapshot.assets.length === 0 && <p>В реестре помещения нет объектов с номерами.</p>}
           <div className="list">
             {snapshot.assets.map((asset) => (
-              <article className="card" key={asset.id}>
-                <h3>{asset.name}</h3>
-                <p>Инв. номер {asset.inventory_number}</p>
-                {asset.model && <p>Модель {asset.model}</p>}
-                {asset.serial_number && <p>Серийный номер {asset.serial_number}</p>}
+              <article className="card media-card" key={asset.id}>
+                <span className="media-icon"><Box size={20} aria-hidden="true" /></span>
+                <div className="media-body">
+                  <h3>{asset.name}</h3>
+                  <p>Инв. номер <span className="mono">{asset.inventory_number}</span></p>
+                  {asset.model && <p>Модель {asset.model}</p>}
+                  {asset.serial_number && <p>Серийный номер {asset.serial_number}</p>}
+                </div>
               </article>
             ))}
           </div>
@@ -89,7 +92,7 @@ export default function Room() {
         <>
           <div className="toolbar">
             <h2>Записи на этом телефоне</h2>
-            <button type="button" className="btn btn-back" onClick={sync}>Отправить</button>
+            <button type="button" className="btn btn-quiet" onClick={sync}><Upload size={16} /> Отправить</button>
           </div>
           <ul className="list unstyled">
             {records.map((record) => (

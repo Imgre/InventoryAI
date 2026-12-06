@@ -28,7 +28,7 @@ export function saveSession(session: Session | null) {
   else localStorage.removeItem(SESSION_KEY);
 }
 
-export async function api<T>(path: string, token?: string, body?: unknown): Promise<T> {
+async function request(path: string, token?: string, body?: unknown): Promise<Response> {
   let response: Response;
   try {
     response = await fetch(API_BASE + path, {
@@ -47,7 +47,15 @@ export async function api<T>(path: string, token?: string, body?: unknown): Prom
     const data = await response.json().catch(() => null);
     throw new ApiError(response.status, data?.error?.message ?? "Локальный сервер не ответил на запрос.");
   }
-  return response.json();
+  return response;
+}
+
+export async function api<T>(path: string, token?: string, body?: unknown): Promise<T> {
+  return (await request(path, token, body)).json();
+}
+
+export async function loadPhoto(id: string, token: string): Promise<Blob> {
+  return (await request(`/photos/${encodeURIComponent(id)}`, token)).blob();
 }
 
 export async function login(username: string, password: string): Promise<Session> {

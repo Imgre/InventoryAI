@@ -51,6 +51,10 @@ $scan | curl.exe -fsS --cacert $ca -H $auth -H 'Content-Type: application/json' 
 
 Ответ `201` содержит `id`, `client_event_id`, `assignment_id`, `created_at_server`, `match_status: "matched"` и объект `asset` с карточкой монитора. Повтор запроса с тем же телом возвращает `200` и ту же квитанцию. При неизвестном коде `match_status` равен `unknown`, а `asset` равен `null`.
 
+Для Data Matrix клиент передаёт `code_type: "datamatrix"` и считанное значение в `code`. Сопоставление использует те же поля реестра, что и QR.
+
+Журнал администратора получает данные через `GET /api/v1/admin/activity?kind=scan&q=demo-inspector&page=1`. Записи упорядочены по времени приёма сервером. В ответе есть счётчики, размер страницы и массив `items`. Для фото укажите `kind=photo`. Оригинал открывается через `/api/v1/photos/{capture_id}` с токеном администратора.
+
 Для загрузки подставить путь к своему JPEG. Для PNG заменить MIME-тип на `image/png`.
 
 ```powershell

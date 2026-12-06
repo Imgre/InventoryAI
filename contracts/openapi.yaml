@@ -9,6 +9,46 @@ servers:
 security:
 - bearerAuth: []
 paths:
+  /api/v1/admin/activity:
+    get:
+      operationId: listAdminActivity
+      description: Administrator-only journal of scans and photographs received by the server, newest first. Totals reflect search across all activity types.
+      parameters:
+      - name: kind
+        in: query
+        schema: {type: string, enum: [scan, photo], default: scan}
+      - name: q
+        in: query
+        description: Find an employee, room, scan code or asset.
+        schema: {type: string, maxLength: 255, default: ''}
+      - name: page
+        in: query
+        schema: {type: integer, minimum: 1, maximum: 100000, default: 1}
+      responses:
+        '200':
+          description: Journal page
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminActivity'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: Administrator role required
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /api/v1/auth/login:
     post:
       operationId: login
@@ -405,7 +445,7 @@ paths:
   /api/v1/observations/scans:
     post:
       operationId: recordScan
-      description: An inspector records a QR or barcode scan for an assigned room. A unique exact code match against the room snapshot is returned as an asset. Unknown and ambiguous codes are stored with a null asset. An identical replay returns the original receipt.
+      description: An inspector records a QR, Data Matrix, barcode or manual scan for an assigned room. A unique exact code match against the room snapshot is returned as an asset. Unknown and ambiguous codes are stored with a null asset. An identical replay returns the original receipt.
       responses:
         '201':
           description: OK
@@ -1349,6 +1389,7 @@ components:
           enum:
           - qr
           - barcode
+          - datamatrix
           - manual
       required:
       - assignment_id
@@ -1534,6 +1575,55 @@ components:
       - status
       - analysis_run_id
       - message
+    AdminActivity:
+      type: object
+      additionalProperties: false
+      properties:
+        scans: {type: integer, minimum: 0}
+        matched: {type: integer, minimum: 0}
+        photos: {type: integer, minimum: 0}
+        page_size: {type: integer, minimum: 1}
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AdminActivityItem'
+      required: [scans, matched, photos, page_size, items]
+    AdminActivityItem:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        assignment_id: *id001
+        employee: *id002
+        room_label: *id002
+        received_at_server: *id005
+        created_at_client: *id007
+        details:
+          oneOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              kind: {const: scan}
+              code: *id002
+              code_type: {type: string, enum: [qr, barcode, datamatrix, manual]}
+              match_status: {type: string, enum: [matched, unknown, ambiguous]}
+              asset:
+                anyOf:
+                - $ref: '#/components/schemas/Asset'
+                - type: 'null'
+              capture_id:
+                anyOf: [*id001, {type: 'null'}]
+            required: [kind, code, code_type, match_status, asset, capture_id]
+          - type: object
+            additionalProperties: false
+            properties:
+              kind: {const: photo}
+              capture_id: *id001
+              sha256: *id006
+              phash: {type: [string, 'null'], pattern: '^[0-9a-f]{16}$'}
+              uniqueness: {type: [string, 'null'], enum: [unique, exact_duplicate, similar, null]}
+            required: [kind, capture_id, sha256, phash, uniqueness]
+      required: [id, assignment_id, employee, room_label, received_at_server, created_at_client, details]
     Health:
       type: object
       additionalProperties: false

@@ -69,7 +69,7 @@ export interface ScanDTO {
   created_at_client: ISODateTime | null;
   capture_id: UUID | null;
   code: string;
-  code_type: "qr" | "barcode" | "manual";
+  code_type: "qr" | "barcode" | "datamatrix" | "manual";
 }
 
 export interface CountObservationDTO {

@@ -605,3 +605,58 @@ def test_photo_uniqueness_uses_sha256_and_phash(system):
         assert response.status_code == 201
         assert response.json()["uniqueness"] == expected
         validate_response(response, "captures")
+
+
+def test_admin_activity_reads_data_matrix_and_photos_with_access_and_search(system):
+    client, _, _, _, _, _, _, password = system
+    assignment_id, inspector = assigned(system)
+    admin = login(client, "admin", password)
+    reviewer = login(client, "reviewer", password)
+    photo = upload(client, inspector, assignment_id, uuid4()).json()
+    payload = {
+        "assignment_id": assignment_id,
+        "client_event_id": str(uuid4()),
+        "created_at_client": "2026-11-29T12:00:00Z",
+        "capture_id": photo["id"],
+        "code": "TEST-1",
+        "code_type": "datamatrix",
+    }
+    scan = client.post("/api/v1/observations/scans", headers=inspector, json=payload)
+    assert scan.status_code == 201
+    path = "/api/v1/admin/activity"
+    assert client.get(path).status_code == 401
+    for headers in (inspector, reviewer):
+        response = client.get(path, headers=headers)
+        assert response.status_code == 403
+        validate_response(response, "admin/activity")
+    assert client.get(path, headers=admin, params={"page": 0}).status_code == 422
+
+    scans = client.get(path, params={"q": "INSPECTOR"}, headers=admin)
+    assert scans.status_code == 200
+    validate_response(scans, "admin/activity")
+    data = scans.json()
+    assert (data["scans"], data["matched"], data["photos"]) == (1, 1, 1)
+    (row,) = data["items"]
+    assert row["employee"] == "inspector" and row["id"] == scan.json()["id"]
+    assert row["created_at_client"] == payload["created_at_client"]
+    assert row["details"]["code_type"] == "datamatrix"
+    assert row["details"]["asset"]["name"] == "Original monitor"
+    assert (
+        len(client.get(path, params={"q": "TEST-1"}, headers=admin).json()["items"])
+        == 1
+    )
+    assert client.get(path, params={"q": "%"}, headers=admin).json()["items"] == []
+    assert client.get(path, params={"page": 2}, headers=admin).json()["items"] == []
+
+    photos = client.get(path, params={"kind": "photo"}, headers=admin)
+    assert photos.status_code == 200
+    validate_response(photos, "admin/activity")
+    (row,) = photos.json()["items"]
+    assert row["details"] == {
+        "kind": "photo",
+        "capture_id": photo["id"],
+        "sha256": photo["sha256"],
+        "phash": photo["phash"],
+        "uniqueness": "unique",
+    }
+    assert client.get(f"/api/v1/photos/{photo['id']}", headers=admin).content == png()

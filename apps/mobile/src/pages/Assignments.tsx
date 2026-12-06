@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
+import { ChevronRight, DoorOpen, LogOut } from "lucide-react";
 import { ApiError, api, message } from "../api";
 import type { AssignmentDTO, SnapshotDTO } from "../offline";
 import { useWorkspace } from "../workspace";
@@ -47,18 +48,22 @@ export default function Assignments() {
     <main className="container">
       <div className="toolbar">
         <h1>Мои задания</h1>
-        <button className="btn btn-back" onClick={signOut}>Выйти</button>
+        <button className="btn btn-quiet" onClick={signOut}><LogOut size={17} /> Выйти</button>
       </div>
       {notice && <p role="status" className="notice">{notice}</p>}
       {!items && !notice && <p role="status">Загружаем задания…</p>}
       {items?.length === 0 && <p>Назначений пока нет.</p>}
       <div className="list">
         {items?.map((item) => (
-          <Link className="card" key={item.id} to={`/room/${item.id}`}>
-            <h3>{item.room_label}</h3>
-            <span className={`status ${item.status === "in_progress" ? "status-process" : ""}`}>
-              {STATUS[item.status]}
-            </span>
+          <Link className="card media-card" key={item.id} to={`/room/${item.id}`}>
+            <span className="media-icon"><DoorOpen size={22} aria-hidden="true" /></span>
+            <div className="media-body">
+              <h3>{item.room_label}</h3>
+              <span className={`status ${item.status === "in_progress" ? "status-process" : ""}`}>
+                {STATUS[item.status]}
+              </span>
+            </div>
+            <ChevronRight className="muted" size={20} aria-hidden="true" />
           </Link>
         ))}
       </div>

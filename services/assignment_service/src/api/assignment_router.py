@@ -1,9 +1,12 @@
+from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Query, Response
 
 from services.api.dependencies import Actor, Assignments
 from services.api.schemas import (
+    ActivityKind,
+    AdminActivity,
     Assignment,
     CreateAssignment,
     History,
@@ -14,6 +17,18 @@ from services.api.schemas import (
 
 router = APIRouter(prefix="/assignments")
 scan_router = APIRouter()
+admin_router = APIRouter(prefix="/admin")
+
+
+@admin_router.get("/activity", operation_id="listAdminActivity")
+def list_admin_activity(
+    actor: Actor,
+    service: Assignments,
+    kind: ActivityKind = "scan",
+    q: Annotated[str, Query(max_length=255)] = "",
+    page: Annotated[int, Query(ge=1, le=100_000)] = 1,
+) -> AdminActivity:
+    return service.activity(actor, kind, q, page)
 
 
 @scan_router.post("/observations/scans", status_code=201, operation_id="recordScan")

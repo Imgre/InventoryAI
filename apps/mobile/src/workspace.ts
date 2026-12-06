@@ -1,6 +1,10 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import type { Session } from "./api";
-import type { OfflineStore, OutboxRecord } from "./offline";
+import type { OfflineStore, OutboxRecord, ScanDTO } from "./offline";
+
+export const CODE_TYPE_LABELS: Record<ScanDTO["code_type"], string> = {
+  qr: "QR-код", barcode: "Штрихкод", datamatrix: "Data Matrix", manual: "Ручной ввод",
+};
 
 export interface Workspace {
   session: Session;

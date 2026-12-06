@@ -7,6 +7,11 @@ from sqlalchemy.exc import IntegrityError
 
 from services.api import models
 from services.api.schemas import (
+    ActivityKind,
+    AdminActivity,
+    AdminActivityItem,
+    AdminPhoto,
+    AdminScan,
     Asset,
     Assignment,
     AuditEvent,
@@ -121,6 +126,57 @@ class AssignmentService:
                 Assignment.model_validate(item)
                 for item in uow.assignments.list_for(actor)
             ]
+
+    def activity(
+        self, actor: User, kind: ActivityKind, search: str, page: int
+    ) -> AdminActivity:
+        if actor.role != "admin":
+            raise ApiError(403, "Журнал сотрудников доступен администратору.")
+        page_size = 30
+        with self.uow() as uow:
+            counts, rows = uow.assignments.activity(
+                kind, search.strip(), (page - 1) * page_size, page_size
+            )
+            items = []
+            for event, room_label, employee in rows:
+                data = event.payload
+                details: AdminScan | AdminPhoto
+                if kind == "scan":
+                    scan = data["scan"]
+                    client_time = scan["created_at_client"]
+                    details = AdminScan(
+                        code=scan["code"],
+                        code_type=scan["code_type"],
+                        match_status=data["match_status"],
+                        asset=data["asset"],
+                        capture_id=scan["capture_id"],
+                    )
+                else:
+                    client_time = data.get("captured_at_client")
+                    details = AdminPhoto(
+                        capture_id=data["capture_id"],
+                        sha256=data["sha256"],
+                        phash=data.get("phash"),
+                        uniqueness=data.get("uniqueness"),
+                    )
+                items.append(
+                    AdminActivityItem(
+                        id=event.id,
+                        assignment_id=event.entity_id,
+                        employee=employee,
+                        room_label=room_label,
+                        received_at_server=event.created_at_server,
+                        created_at_client=client_time,
+                        details=details,
+                    )
+                )
+        return AdminActivity(
+            scans=counts[0],
+            matched=counts[1],
+            photos=counts[2],
+            page_size=page_size,
+            items=items,
+        )
 
     def create(self, actor: User, body: CreateAssignment) -> Assignment:
         if actor.role != "admin":

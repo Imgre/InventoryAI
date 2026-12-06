@@ -41,6 +41,13 @@ def read_history(url, opener, page, assignment):
         return {event["id"]: event for event in json.load(response)["events"]}
 
 
+def screenshot(page, args, name):
+    if args.screenshots:
+        page.screenshot(
+            path=args.screenshots / f"{name}.png", scale="css"
+        )
+
+
 def scan_from_camera(
     playwright,
     args,
@@ -84,14 +91,20 @@ def scan_from_camera(
         assert page.evaluate(
             "window.isSecureContext && !!navigator.mediaDevices?.getUserMedia"
         )
+        if code_type == "qr":
+            screenshot(page, args, "01-login")
         page.get_by_label("Логин").fill("demo-inspector")
         page.get_by_label("Пароль").fill(password)
         page.get_by_role("button", name="Войти", exact=True).click()
         expect(page.get_by_role("heading", name="Мои задания")).to_be_visible(
             timeout=12_000
         )
+        if code_type == "qr":
+            screenshot(page, args, "02-assignments")
         page.get_by_role("link", name="101").click()
         expect(page.get_by_role("heading", name=name, exact=True)).to_be_visible()
+        if code_type == "qr":
+            screenshot(page, args, "03-room")
         assignment = page.url.rsplit("/", 1)[-1]
         history_before = read_history(base, opener, page, assignment)
         page.wait_for_function("Boolean(navigator.serviceWorker.controller)")
@@ -109,6 +122,8 @@ def scan_from_camera(
         assert len(new_scans) == 1, new_scans
         scan = new_scans[0]["payload"]["scan"]
         assert scan["code"] == code and scan["code_type"] == code_type, scan
+        if code_type == "datamatrix":
+            screenshot(page, args, "04-datamatrix")
         print(f"PASS {code_type}: camera stream → {code} → {name} → PostgreSQL history")
 
         if code_type == "qr":
@@ -163,20 +178,83 @@ def scan_from_camera(
         browser.close()
 
 
+def check_admin(playwright, args, base, spki, password):
+    browser = playwright.chromium.launch(
+        channel=args.channel,
+        args=["--no-proxy-server", f"--ignore-certificate-errors-spki-list={spki}"],
+    )
+    try:
+        page = browser.new_page(
+            viewport={"width": 1280, "height": 900}, device_scale_factor=1
+        )
+        page.goto(base + "/admin")
+        page.get_by_label("Логин").fill("demo-admin")
+        page.get_by_label("Пароль").fill(password)
+        page.get_by_role("button", name="Войти", exact=True).click()
+        expect(
+            page.get_by_role("heading", name="Журнал инвентаризации")
+        ).to_be_visible()
+        search = page.get_by_role("searchbox", name="Поиск по журналу")
+        search.fill("demo-inspector")
+        page.get_by_role("button", name="Найти").click()
+        row = page.get_by_role("row").filter(has_text="Data Matrix").first
+        expect(row).to_contain_text("DEMO-MONITOR")
+        expect(row).to_contain_text("demo-inspector")
+        expect(row).to_contain_text("Совпадение")
+        screenshot(page, args, "05-admin")
+        row.get_by_role("button", name="Детали:", exact=False).click()
+        dialog = page.get_by_role("dialog")
+        expect(dialog).to_contain_text("DEMO-MONITOR")
+        expect(dialog).to_contain_text("Data Matrix")
+        expect(dialog).to_contain_text("Принято сервером")
+        screenshot(page, args, "06-scan-details")
+        page.keyboard.press("Escape")
+        expect(dialog).not_to_be_visible()
+        page.get_by_role("button", name="Фото", exact=True).click()
+        page.get_by_role("button", name="Детали: Фотография", exact=False).first.click()
+        expect(dialog).to_contain_text("SHA-256")
+        expect(dialog).to_contain_text("pHash")
+        expect(
+            dialog.get_by_role("img", name="Оригинал фото сотрудника")
+        ).to_be_visible()
+        page.wait_for_function(
+            "document.querySelector('.photo-evidence img')?.naturalWidth > 0"
+        )
+        screenshot(page, args, "07-photo-details")
+        page.keyboard.press("Escape")
+        page.get_by_role("button", name="Сканы", exact=True).click()
+        search.fill("unmatched-test-query")
+        page.get_by_role("button", name="Найти").click()
+        expect(page.get_by_text("Записей по этому запросу нет.")).to_be_visible()
+        search.fill("")
+        page.get_by_role("button", name="Найти").click()
+        expect(row).to_be_visible()
+        page.set_viewport_size({"width": 390, "height": 844})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        print(
+            "PASS admin access, employee search, Data Matrix details, original photo and narrow layout"
+        )
+    finally:
+        browser.close()
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument(
         "--url", required=True, help="Local HTTPS URL printed by start-mvp"
     )
     parser.add_argument("--channel", default="msedge")
+    parser.add_argument("--screenshots", type=Path)
     args = parser.parse_args()
+    if args.screenshots:
+        args.screenshots.mkdir(parents=True, exist_ok=True)
     base = args.url.rstrip("/")
     local = Path(".local")
-    password = dict(
+    credentials = dict(
         line.split("=", 1)
         for line in (local / ".env").read_text().splitlines()
         if "=" in line
-    )["DEMO_INSPECTOR_PASSWORD"]
+    )
     tls = ssl.create_default_context(cafile=str(local / "lan-ca.pem"))
     opener = build_opener(ProxyHandler({}), HTTPSHandler(context=tls))
     with opener.open(base, timeout=5) as response:
@@ -195,11 +273,14 @@ def main():
         tmp = Path(directory)
         qr = qrcode.make("DEMO-MONITOR", box_size=12)
         barcode = Code128("DEMO-COMPUTER", writer=ImageWriter()).render(
-            {"module_width": 0.21, "module_height": 22, "write_text": False}
+            {"module_width": 0.254, "module_height": 22, "write_text": False}
         )
         qr_frames, barcode_frames = tmp / "qr.y4m", tmp / "code128.y4m"
+        matrix_frames = tmp / "datamatrix.y4m"
         camera_file(qr_frames, qr)
         camera_file(barcode_frames, barcode)
+        with Image.open("docs/demo-labels/monitor-datamatrix.png") as matrix:
+            camera_file(matrix_frames, matrix)
         photos = [tmp / "photo.png", tmp / "recompressed.png"]
         photo = Image.frombytes(
             "L", (64, 64), b"".join(uuid4().bytes for _ in range(256))
@@ -210,10 +291,19 @@ def main():
         for test in (
             ("qr", "DEMO-MONITOR", "Монитор", qr_frames),
             ("barcode", "DEMO-COMPUTER", "Компьютер", barcode_frames),
+            ("datamatrix", "DEMO-MONITOR", "Монитор", matrix_frames),
         ):
             scan_from_camera(
-                playwright, args, opener, base, spki, password, *test, photos
+                playwright,
+                args,
+                opener,
+                base,
+                spki,
+                credentials["DEMO_INSPECTOR_PASSWORD"],
+                *test,
+                photos,
             )
+        check_admin(playwright, args, base, spki, credentials["DEMO_ADMIN_PASSWORD"])
 
 
 if __name__ == "__main__":

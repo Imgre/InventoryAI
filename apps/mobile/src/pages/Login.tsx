@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { login, message, type Session } from '../api';
+import Brand from '../components/Brand';
 
 export default function Login({ onLogin }: { onLogin: (session: Session) => void }) {
   const [username, setUsername] = useState('');
@@ -21,30 +23,38 @@ export default function Login({ onLogin }: { onLogin: (session: Session) => void
   };
 
   return (
-    <div className="container center-screen">
+    <main className="login-page">
+      <section className="login-panel">
+      <Brand />
       <h1>Вход в систему</h1>
+      <p className="hint">Используйте учётную запись сотрудника или администратора.</p>
       <form onSubmit={handleLogin} className="form">
+        <label htmlFor="login-name">Логин</label>
         <input
+          id="login-name"
           type="text"
-          placeholder="Логин"
-          aria-label="Логин"
           autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           required
         />
+        <label htmlFor="login-password">Пароль</label>
         <input
+          id="login-password"
           type="password"
-          placeholder="Пароль"
-          aria-label="Пароль"
           autoComplete="current-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
         />
-        {error && <p role="alert">{error}</p>}
-        <button type="submit" className="btn btn-primary" disabled={busy}>Войти</button>
+        {error && <p className="notice" role="alert">{error}</p>}
+        <button type="submit" className="btn btn-primary" disabled={busy}>
+          {busy ? "Входим…" : "Войти"} <ArrowRight size={18} aria-hidden="true" />
+        </button>
       </form>
-    </div>
+      </section>
+    </main>
   );
 }

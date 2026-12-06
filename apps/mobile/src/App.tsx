@@ -7,6 +7,8 @@ import Login from "./pages/Login";
 import Assignments from "./pages/Assignments";
 import Room from "./pages/Room";
 import Scanner from "./pages/Scanner";
+import Admin from "./pages/Admin";
+import Brand from "./components/Brand";
 
 function SignedIn({ session, signOut }: { session: Session; signOut: () => void }) {
   const [notice, setNotice] = useState("");
@@ -53,6 +55,9 @@ function SignedIn({ session, signOut }: { session: Session; signOut: () => void 
 
   return (
     <WorkspaceContext.Provider value={workspace}>
+      <header className="topbar"><div className="topbar-inner">
+        <Brand /><span className="account-name">{session.username}</span>
+      </div></header>
       {notice && <div className="notice" role="alert">{notice} <button onClick={signOut}>Войти снова</button></div>}
       {workspace
         ? <Outlet />
@@ -71,7 +76,10 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={session ? <Navigate to="/assignments" replace /> : <Login onLogin={actions.signIn} />} />
+        <Route path="/" element={session ? <Navigate to={session.role === "admin" ? "/admin" : "/assignments"} replace /> : <Login onLogin={actions.signIn} />} />
+        <Route path="/admin" element={session?.role === "admin"
+          ? <Admin session={session} signOut={actions.signOut} />
+          : <Navigate to="/" replace />} />
         <Route element={session ? <SignedIn key={session.id} session={session} signOut={actions.signOut} /> : <Navigate to="/" replace />}>
           <Route path="/assignments" element={<Assignments />} />
           <Route path="/room/:id" element={<Room />} />

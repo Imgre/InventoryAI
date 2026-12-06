@@ -18,6 +18,10 @@ Category = Literal[
 ]
 AssignmentStatus = Literal["assigned", "in_progress", "submitted", "reviewed"]
 CaptureStatus = Literal["queued", "processing", "completed", "failed"]
+CodeType = Literal["qr", "barcode", "datamatrix", "manual"]
+MatchStatus = Literal["matched", "unknown", "ambiguous"]
+PhotoUniqueness = Literal["unique", "exact_duplicate", "similar"]
+ActivityKind = Literal["scan", "photo"]
 NonEmpty = Annotated[str, Field(min_length=1)]
 Sha256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 
@@ -139,7 +143,7 @@ class CaptureReceipt(DTO):
     received_at_server: datetime
     status: CaptureStatus
     phash: Annotated[str, Field(pattern=r"^[0-9a-f]{16}$")] | None = None
-    uniqueness: Literal["unique", "exact_duplicate", "similar"] | None = None
+    uniqueness: PhotoUniqueness | None = None
 
 
 class Scan(DTO):
@@ -150,7 +154,7 @@ class Scan(DTO):
     )
     capture_id: UUID | None
     code: Annotated[str, Field(min_length=1, max_length=1024, pattern=r"\S")]
-    code_type: Literal["qr", "barcode", "manual"]
+    code_type: CodeType
 
 
 class ScanReceipt(DTO):
@@ -158,8 +162,43 @@ class ScanReceipt(DTO):
     client_event_id: UUID
     assignment_id: UUID
     created_at_server: datetime
-    match_status: Literal["matched", "unknown", "ambiguous"]
+    match_status: MatchStatus
     asset: Asset | None
+
+
+class AdminScan(DTO):
+    kind: Literal["scan"] = "scan"
+    code: NonEmpty
+    code_type: CodeType
+    match_status: MatchStatus
+    asset: Asset | None
+    capture_id: UUID | None
+
+
+class AdminPhoto(DTO):
+    kind: Literal["photo"] = "photo"
+    capture_id: UUID
+    sha256: Sha256
+    phash: str | None
+    uniqueness: PhotoUniqueness | None
+
+
+class AdminActivityItem(DTO):
+    id: UUID
+    assignment_id: UUID
+    employee: NonEmpty
+    room_label: NonEmpty
+    received_at_server: datetime
+    created_at_client: datetime | None
+    details: Annotated[AdminScan | AdminPhoto, Field(discriminator="kind")]
+
+
+class AdminActivity(DTO):
+    scans: int
+    matched: int
+    photos: int
+    page_size: int
+    items: list[AdminActivityItem]
 
 
 class AuditEvent(DTO):

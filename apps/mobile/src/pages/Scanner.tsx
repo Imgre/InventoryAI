@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Html5Qrcode, Html5QrcodeSupportedFormats, type Html5QrcodeResult } from "html5-qrcode";
 import { Link, useParams } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ImageUp, ScanLine } from "lucide-react";
 import { matchInSnapshot, message } from "../api";
 import type { ScanDTO, SnapshotDTO } from "../offline";
-import { uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
+import { CODE_TYPE_LABELS, uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
 
 const FORMATS = [
   Html5QrcodeSupportedFormats.QR_CODE,
+  Html5QrcodeSupportedFormats.DATA_MATRIX,
   Html5QrcodeSupportedFormats.CODE_128,
   Html5QrcodeSupportedFormats.CODE_39,
   Html5QrcodeSupportedFormats.CODE_93,
@@ -19,8 +20,13 @@ const FORMATS = [
   Html5QrcodeSupportedFormats.CODABAR,
 ];
 type OnCode = (code: string, type: ScanDTO["code_type"]) => void;
-const codeType = (decoded: Html5QrcodeResult) =>
-  decoded.result.format?.format === Html5QrcodeSupportedFormats.QR_CODE ? "qr" : "barcode";
+function codeType(decoded: Html5QrcodeResult): ScanDTO["code_type"] {
+  switch (decoded.result.format?.format) {
+    case Html5QrcodeSupportedFormats.QR_CODE: return "qr";
+    case Html5QrcodeSupportedFormats.DATA_MATRIX: return "datamatrix";
+    default: return "barcode";
+  }
+}
 
 function CameraReader({ onCode }: { onCode: OnCode }) {
   const reader = useId();
@@ -81,12 +87,12 @@ function CameraReader({ onCode }: { onCode: OnCode }) {
 
   return (
     <>
-      <p className="hint">Наведите камеру на QR-код или штрихкод.</p>
+      <p className="hint">Наведите камеру на QR-код, Data Matrix или штрихкод.</p>
       {error && <p role="alert" className="notice">{error}</p>}
       <div id={reader} className="reader" />
       <div id={fileReader} hidden />
       <label className="btn btn-secondary btn-large camera-label">
-        Считать с изображения
+        <ImageUp size={19} /> Считать с изображения
         <input aria-label="Считать с изображения" className="hidden-input" type="file" accept="image/*" onChange={scanFile} />
       </label>
       {fileError && <p role="alert" className="notice">{fileError}</p>}
@@ -160,7 +166,8 @@ export default function Scanner() {
       {error && <p role="alert" className="notice">{error}</p>}
       {!scan ? <CameraReader onCode={recordScan} /> : (
         <section className="scan-result" aria-live="polite">
-          <p>Считанный код <strong>{scan.code}</strong></p>
+          <div className="result-mark"><ScanLine size={25} aria-hidden="true" /></div>
+          <p className="hint">{CODE_TYPE_LABELS[scan.code_type]} <strong className="mono">{scan.code}</strong></p>
           {asset ? (
             <>
               <h2>{asset.name}</h2>
@@ -171,7 +178,10 @@ export default function Scanner() {
           ) : (receipt || localMatches) && (
             <p>{ambiguous ? "В реестре найдено несколько объектов с этим кодом." : "Код не найден в реестре помещения."}</p>
           )}
-          {!error && <p role="status">{saved ? uploadStatus(saved) : "Сохраняем на телефоне…"}</p>}
+          {!error && <p role="status" className={`status ${saved?.status === "uploaded" ? "status-good"
+            : saved?.status === "failed_permanent" ? "status-bad" : "status-process"}`}>
+            {saved ? uploadStatus(saved) : "Сохраняем на телефоне…"}
+          </p>}
           <button type="button" className="btn btn-primary btn-large" onClick={() => {
             locked.current = false;
             setScan(null);

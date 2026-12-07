@@ -10,11 +10,13 @@ API поддерживает вход, проверку связи, назнач
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r services/api/requirements-dev.txt
 .venv/Scripts/python.exe -m infra.local_setup
+$env:INVENTORY_JWT_PEM = Get-Content .local/jwt.pem -Raw
 docker compose --env-file .local/.env -f infra/compose.yaml up -d --build
+Remove-Item Env:INVENTORY_JWT_PEM
 docker compose --env-file .local/.env -f infra/compose.yaml run --rm seed
 ```
 
-На Linux и macOS используйте `.venv/bin/python`. `infra.local_setup` создаёт локальный CA, сертификат Caddy, ключ JWT и случайные пароли демоаккаунтов в игнорируемом каталоге `.local`. Compose запускает Alembic перед API. Caddy публикует PWA и API через `https://localhost:8443`. PostgreSQL и SeaweedFS доступны внутри сети Compose.
+На Linux и macOS используйте `.venv/bin/python` и передайте ключ только команде `up` через `INVENTORY_JWT_PEM="$(cat .local/jwt.pem)" docker compose …`. `infra.local_setup` создаёт локальный CA, сертификат Caddy, ключ JWT и случайные пароли демоаккаунтов в игнорируемом каталоге `.local`. Compose передаёт ключ JWT в API как секрет, запускает Alembic перед API и публикует PWA и API через Caddy на `https://localhost:8443`. PostgreSQL и SeaweedFS доступны внутри сети Compose.
 
 ## Запросы
 

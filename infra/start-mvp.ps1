@@ -6,6 +6,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $previousBindIp = $env:INVENTORY_BIND_IP
+$previousJwtPem = $env:INVENTORY_JWT_PEM
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
     if (-not $LanIp) {
@@ -31,6 +32,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Local setup failed.' }
 
     $env:INVENTORY_BIND_IP = $LanIp
+    $env:INVENTORY_JWT_PEM = Get-Content -LiteralPath '.local/jwt.pem' -Raw
     $compose = @('compose', '--env-file', '.local/.env', '-f', 'infra/compose.yaml')
     if ($Build) {
         docker @compose pull db photos
@@ -61,5 +63,6 @@ try {
     Write-Host 'Login: demo-inspector. Read DEMO_INSPECTOR_PASSWORD from the local .env file.'
 } finally {
     $env:INVENTORY_BIND_IP = $previousBindIp
+    $env:INVENTORY_JWT_PEM = $previousJwtPem
     Pop-Location
 }

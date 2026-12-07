@@ -3,7 +3,7 @@ name: inventory-photoverify
 x-api-env: &api-env
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run infra.local_setup}
   INVENTORY_DATABASE_HOST: db
-  INVENTORY_JWT_PRIVATE_KEY_FILE: /run/keys/jwt.pem
+  INVENTORY_JWT_PRIVATE_KEY_FILE: /run/secrets/jwt.pem
   INVENTORY_S3_ENDPOINT: http://photos:8333
   AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:?Run infra.local_setup}
   AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:?Run infra.local_setup}
@@ -66,8 +66,12 @@ services:
       <<: *backend-dependencies
       migrate:
         condition: service_completed_successfully
-    volumes:
-      - ../.local/jwt.pem:/run/keys/jwt.pem:ro
+    secrets:
+      - source: jwt_key
+        target: jwt.pem
+        uid: "10001"
+        gid: "10001"
+        mode: 0400
     networks: [backend]
 
   web:
@@ -117,6 +121,10 @@ services:
 volumes:
   database:
   photos:
+
+secrets:
+  jwt_key:
+    environment: INVENTORY_JWT_PEM
 
 networks:
   backend:

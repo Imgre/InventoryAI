@@ -1,0 +1,8 @@
+{
+	admin off
+	auto_https off
+}
+
+http://:18080 {
+	import inventory-routes.caddy
+}

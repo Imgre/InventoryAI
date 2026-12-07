@@ -1,0 +1,11 @@
+{
+  "name": "Инвентаризация",
+  "short_name": "Инвентаризация",
+  "lang": "ru",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f0f4f2",
+  "theme_color": "#132f2b",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

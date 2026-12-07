@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import JSON, CheckConstraint, ForeignKey
+from sqlalchemy import JSON, CheckConstraint, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from shared.time import utc_now
@@ -50,8 +50,12 @@ class ExpectedSnapshot(Base):
 
 class AuditEvent(Identified, Base):
     __tablename__ = "audit_events"
+    __table_args__ = (
+        UniqueConstraint("actor_id", "client_event_id", name="uq_audit_actor_client"),
+    )
 
     actor_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    client_event_id: Mapped[UUID | None]
     event_type: Mapped[str]
     entity_id: Mapped[UUID] = mapped_column(ForeignKey("assignments.id"), index=True)
     payload: Mapped[dict] = mapped_column(JSON)

@@ -10,7 +10,7 @@ COPY services services
 COPY shared shared
 USER 10001:10001
 
-CMD ["uvicorn", "services.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8443", "--ssl-keyfile", "/run/tls/key.pem", "--ssl-certfile", "/run/tls/cert.pem", "--no-proxy-headers", "--no-access-log"]
+CMD ["uvicorn", "services.api.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log"]
 
 FROM api AS test
 USER root

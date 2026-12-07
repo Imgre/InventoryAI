@@ -3,8 +3,15 @@ from datetime import timedelta
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
+from sqlalchemy.exc import IntegrityError
+
 from services.api import models
 from services.api.schemas import (
+    ActivityKind,
+    AdminActivity,
+    AdminActivityItem,
+    AdminPhoto,
+    AdminScan,
     Asset,
     Assignment,
     AuditEvent,
@@ -12,12 +19,35 @@ from services.api.schemas import (
     CreateAssignment,
     Group,
     History,
+    Scan,
+    ScanReceipt,
     Snapshot,
     User,
 )
 from services.api.uow import UnitOfWork, UoWFactory
 from shared.errors import ApiError
 from shared.time import utc_now
+
+
+def scan_receipt(event: models.AuditEvent) -> ScanReceipt:
+    return ScanReceipt(
+        id=event.id,
+        client_event_id=event.payload["scan"]["client_event_id"],
+        assignment_id=event.entity_id,
+        created_at_server=event.created_at_server,
+        match_status=event.payload["match_status"],
+        asset=event.payload["asset"],
+    )
+
+
+def replay_scan(event: models.AuditEvent, body: Scan) -> ScanReceipt:
+    if event.event_type != "scan_recorded" or event.payload["scan"] != body.model_dump(
+        mode="json"
+    ):
+        raise ApiError(
+            409, "Скан с этим идентификатором уже отправлен с другими данными."
+        )
+    return scan_receipt(event)
 
 
 def require_assignment(
@@ -37,12 +67,116 @@ class AssignmentService:
     def __init__(self, uow: UoWFactory):
         self.uow = uow
 
+    def record_scan(self, actor: User, body: Scan) -> tuple[ScanReceipt, bool]:
+        if actor.role != "inspector":
+            raise ApiError(403, "Фиксировать сканы может только инспектор.")
+        try:
+            with self.uow() as uow:
+                assignment = require_assignment(
+                    uow, actor, body.assignment_id, lock=True
+                )
+                existing = uow.assignments.audit_by_client(
+                    actor.id, body.client_event_id
+                )
+                if existing is not None:
+                    return replay_scan(existing, body), False
+                if assignment.status not in ("assigned", "in_progress"):
+                    raise ApiError(409, "Задание уже передано на сверку.")
+                if body.capture_id is not None:
+                    capture = uow.captures.get(body.capture_id)
+                    if capture is None or capture.assignment_id != assignment.id:
+                        raise ApiError(404, "Фотография в этом задании не найдена.")
+                snapshot = uow.assignments.snapshot(assignment.id)
+                if snapshot is None:
+                    raise ApiError(404, "Учётный состав задания не найден.")
+                code = body.code.strip()
+                matches = [
+                    asset
+                    for asset in snapshot.assets
+                    if code in (asset["inventory_number"], asset.get("serial_number"))
+                ]
+                event = uow.assignments.audit(
+                    assignment.id,
+                    actor.id,
+                    "scan_recorded",
+                    {
+                        "scan": body.model_dump(mode="json"),
+                        "match_status": {0: "unknown", 1: "matched"}.get(
+                            len(matches), "ambiguous"
+                        ),
+                        "asset": matches[0] if len(matches) == 1 else None,
+                    },
+                    client_event_id=body.client_event_id,
+                )
+                assignment.status = "in_progress"
+                uow.commit()
+                return scan_receipt(event), True
+        except IntegrityError:
+            with self.uow() as uow:
+                existing = uow.assignments.audit_by_client(
+                    actor.id, body.client_event_id
+                )
+                if existing is None:
+                    raise
+                return replay_scan(existing, body), False
+
     def list(self, actor: User) -> list[Assignment]:
         with self.uow() as uow:
             return [
                 Assignment.model_validate(item)
                 for item in uow.assignments.list_for(actor)
             ]
+
+    def activity(
+        self, actor: User, kind: ActivityKind, search: str, page: int
+    ) -> AdminActivity:
+        if actor.role != "admin":
+            raise ApiError(403, "Журнал сотрудников доступен администратору.")
+        page_size = 30
+        with self.uow() as uow:
+            counts, rows = uow.assignments.activity(
+                kind, search.strip(), (page - 1) * page_size, page_size
+            )
+            items = []
+            for event, room_label, employee in rows:
+                data = event.payload
+                details: AdminScan | AdminPhoto
+                if kind == "scan":
+                    scan = data["scan"]
+                    client_time = scan["created_at_client"]
+                    details = AdminScan(
+                        code=scan["code"],
+                        code_type=scan["code_type"],
+                        match_status=data["match_status"],
+                        asset=data["asset"],
+                        capture_id=scan["capture_id"],
+                    )
+                else:
+                    client_time = data.get("captured_at_client")
+                    details = AdminPhoto(
+                        capture_id=data["capture_id"],
+                        sha256=data["sha256"],
+                        phash=data.get("phash"),
+                        uniqueness=data.get("uniqueness"),
+                    )
+                items.append(
+                    AdminActivityItem(
+                        id=event.id,
+                        assignment_id=event.entity_id,
+                        employee=employee,
+                        room_label=room_label,
+                        received_at_server=event.created_at_server,
+                        created_at_client=client_time,
+                        details=details,
+                    )
+                )
+        return AdminActivity(
+            scans=counts[0],
+            matched=counts[1],
+            photos=counts[2],
+            page_size=page_size,
+            items=items,
+        )
 
     def create(self, actor: User, body: CreateAssignment) -> Assignment:
         if actor.role != "admin":

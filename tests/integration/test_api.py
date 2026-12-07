@@ -3,6 +3,7 @@ from dataclasses import replace
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
+from random import Random
 from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
@@ -350,7 +351,9 @@ def test_capture_replay_original_and_audit(system):
     assert response.status_code == 201, response.text
     validate_response(response, "captures")
     receipt = response.json()
-    assert receipt["status"] == "queued"
+    assert receipt["status"] == "completed"
+    assert receipt["uniqueness"] == "unique"
+    assert len(receipt["phash"]) == 16
     assert receipt["received_at_server"].endswith("Z")
     retry = upload(client, actor, assignment_id, capture_id, **meta)
     assert (retry.status_code, retry.json()) == (200, receipt)
@@ -461,3 +464,199 @@ def test_retry_after_submit(system):
         db.commit()
     assert upload(client, actor, assignment_id, capture_id).status_code == 200
     assert upload(client, actor, assignment_id, uuid4()).status_code == 409
+
+
+def test_scan_match_unknown_access_and_idempotency(system):
+    client, engine, _, _, _, asset, _, password = system
+    with Session(engine) as db:
+        db.get(models.Asset, asset.id).serial_number = "0123456789012"
+        db.commit()
+    assignment_id, actor = assigned(system)
+    path = "/api/v1/observations/scans"
+    payload = {
+        "assignment_id": assignment_id,
+        "client_event_id": str(uuid4()),
+        "created_at_client": "2026-11-29T12:00:00Z",
+        "capture_id": None,
+        "code": "TEST-1",
+        "code_type": "qr",
+    }
+
+    other = login(client, "other", password)
+    assert client.post(path, headers=other, json=payload).status_code == 403
+    assert client.post(path, json=payload).status_code == 401
+    assert (
+        client.post(path, headers=actor, json={**payload, "code": " "}).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            path, headers=actor, json={**payload, "code_type": "ocr"}
+        ).status_code
+        == 422
+    )
+    assert (
+        client.post(
+            path, headers=actor, json={**payload, "capture_id": str(uuid4())}
+        ).status_code
+        == 404
+    )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        responses = list(
+            pool.map(lambda _: client.post(path, headers=actor, json=payload), range(2))
+        )
+    assert sorted(response.status_code for response in responses) == [200, 201]
+    assert responses[0].json() == responses[1].json()
+    for response in responses:
+        validate_response(response, "observations/scans")
+    receipt = responses[0].json()
+    assert receipt["match_status"] == "matched"
+    assert receipt["asset"]["name"] == "Original monitor"
+    assert (
+        client.post(
+            path, headers=actor, json={**payload, "code": "changed"}
+        ).status_code
+        == 409
+    )
+
+    for code, status in (("0123456789012", "matched"), ("12345", "unknown")):
+        response = client.post(
+            path,
+            headers=actor,
+            json={
+                **payload,
+                "client_event_id": str(uuid4()),
+                "code": code,
+                "code_type": "barcode",
+            },
+        )
+        assert response.status_code == 201
+        assert response.json()["match_status"] == status
+        assert (response.json()["asset"] is not None) == (status == "matched")
+        validate_response(response, "observations/scans")
+    history = client.get(
+        f"/api/v1/assignments/{assignment_id}/history", headers=actor
+    ).json()
+    recorded = [
+        event for event in history["events"] if event["event_type"] == "scan_recorded"
+    ]
+    assert len(recorded) == 3
+    assert recorded[0]["id"] == receipt["id"]
+    with Session(engine) as db:
+        event = db.get(models.AuditEvent, UUID(receipt["id"]))
+        assert event.payload["scan"]["code"] == "TEST-1"
+        assert db.get(models.Assignment, UUID(assignment_id)).status == "in_progress"
+
+
+def test_scan_ambiguous_snapshot_code(system):
+    client, engine, _, _, _, asset, _, _ = system
+    with Session(engine) as db:
+        db.add(
+            models.Asset(
+                name="Second monitor",
+                inventory_number="TEST-2",
+                serial_number="TEST-1",
+                category="monitor",
+                room_id=asset.room_id,
+                status="active",
+            )
+        )
+        db.commit()
+    assignment_id, actor = assigned(system)
+    response = client.post(
+        "/api/v1/observations/scans",
+        headers=actor,
+        json={
+            "assignment_id": assignment_id,
+            "client_event_id": str(uuid4()),
+            "created_at_client": None,
+            "capture_id": None,
+            "code": "TEST-1",
+            "code_type": "qr",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["match_status"] == "ambiguous"
+    assert response.json()["asset"] is None
+
+
+def test_photo_uniqueness_uses_sha256_and_phash(system):
+    client, _, _, _, _, _, _, _ = system
+    assignment_id, actor = assigned(system)
+    original = Image.frombytes("L", (64, 64), Random(1).randbytes(64 * 64))
+    other = Image.frombytes("L", (64, 64), Random(2).randbytes(64 * 64))
+
+    def encoded(image, level):
+        output = BytesIO()
+        image.save(output, format="PNG", compress_level=level)
+        return output.getvalue()
+
+    first = encoded(original, 1)
+    recompressed = encoded(original, 9)
+    assert first != recompressed
+    for image, expected in (
+        (first, "unique"),
+        (first, "exact_duplicate"),
+        (recompressed, "similar"),
+        (encoded(other, 9), "unique"),
+    ):
+        response = upload(client, actor, assignment_id, uuid4(), image)
+        assert response.status_code == 201
+        assert response.json()["uniqueness"] == expected
+        validate_response(response, "captures")
+
+
+def test_admin_activity_reads_data_matrix_and_photos_with_access_and_search(system):
+    client, _, _, _, _, _, _, password = system
+    assignment_id, inspector = assigned(system)
+    admin = login(client, "admin", password)
+    reviewer = login(client, "reviewer", password)
+    photo = upload(client, inspector, assignment_id, uuid4()).json()
+    payload = {
+        "assignment_id": assignment_id,
+        "client_event_id": str(uuid4()),
+        "created_at_client": "2026-11-29T12:00:00Z",
+        "capture_id": photo["id"],
+        "code": "TEST-1",
+        "code_type": "datamatrix",
+    }
+    scan = client.post("/api/v1/observations/scans", headers=inspector, json=payload)
+    assert scan.status_code == 201
+    path = "/api/v1/admin/activity"
+    assert client.get(path).status_code == 401
+    for headers in (inspector, reviewer):
+        response = client.get(path, headers=headers)
+        assert response.status_code == 403
+        validate_response(response, "admin/activity")
+    assert client.get(path, headers=admin, params={"page": 0}).status_code == 422
+
+    scans = client.get(path, params={"q": "INSPECTOR"}, headers=admin)
+    assert scans.status_code == 200
+    validate_response(scans, "admin/activity")
+    data = scans.json()
+    assert (data["scans"], data["matched"], data["photos"]) == (1, 1, 1)
+    (row,) = data["items"]
+    assert row["employee"] == "inspector" and row["id"] == scan.json()["id"]
+    assert row["created_at_client"] == payload["created_at_client"]
+    assert row["details"]["code_type"] == "datamatrix"
+    assert row["details"]["asset"]["name"] == "Original monitor"
+    assert (
+        len(client.get(path, params={"q": "TEST-1"}, headers=admin).json()["items"])
+        == 1
+    )
+    assert client.get(path, params={"q": "%"}, headers=admin).json()["items"] == []
+    assert client.get(path, params={"page": 2}, headers=admin).json()["items"] == []
+
+    photos = client.get(path, params={"kind": "photo"}, headers=admin)
+    assert photos.status_code == 200
+    validate_response(photos, "admin/activity")
+    (row,) = photos.json()["items"]
+    assert row["details"] == {
+        "kind": "photo",
+        "capture_id": photo["id"],
+        "sha256": photo["sha256"],
+        "phash": photo["phash"],
+        "uniqueness": "unique",
+    }
+    assert client.get(f"/api/v1/photos/{photo['id']}", headers=admin).content == png()

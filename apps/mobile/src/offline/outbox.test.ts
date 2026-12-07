@@ -81,12 +81,30 @@ describe("OfflineStore", () => {
   });
 
   it("keeps assignments and the original snapshot available offline", async () => {
+    await expect(store.hasSnapshot(ASSIGNMENT_ID)).resolves.toBe(false);
     await store.cacheAssignments([assignment]);
     await store.cacheSnapshot(snapshot);
 
+    await expect(store.hasSnapshot(ASSIGNMENT_ID)).resolves.toBe(true);
     await expect(store.getAssignment(ASSIGNMENT_ID)).resolves.toEqual(assignment);
     await expect(store.listAssignments()).resolves.toEqual([assignment]);
     await expect(store.getSnapshot(ASSIGNMENT_ID)).resolves.toEqual(snapshot);
+  });
+
+  it("can read one room or pending statuses through the outbox indexes", async () => {
+    const capture = await store.enqueueCapture(captureInput());
+    const otherEvent = await store.enqueueEvent(eventInput({
+      assignment_id: ROOM_ID,
+      payload: { ...eventInput().payload, assignment_id: ROOM_ID },
+    }));
+    await store.transitionCapture(CAPTURE_ID, { status: "uploading" });
+    await store.transitionCapture(CAPTURE_ID, { status: "uploaded", server_id: SERVER_ID });
+
+    await expect(store.listOutbox({ assignmentId: ASSIGNMENT_ID })).resolves.toMatchObject([
+      { client_capture_id: capture.client_capture_id, status: "uploaded" },
+    ]);
+    await expect(store.listOutbox({ assignmentId: USER_ID })).resolves.toEqual([]);
+    await expect(store.listOutbox({ statuses: ["pending", "uploading"] })).resolves.toEqual([otherEvent]);
   });
 
   it("does not replace an already cached assignment snapshot", async () => {

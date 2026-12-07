@@ -1,0 +1,18 @@
+header {
+	X-Content-Type-Options nosniff
+	Permissions-Policy "camera=(self), microphone=(), geolocation=()"
+}
+
+handle /api/* {
+	reverse_proxy api:8000
+}
+
+handle {
+	root * /srv
+	encode zstd gzip
+	@navigation not path /assets/* /sw.js /manifest.webmanifest /favicon.svg
+	header @navigation Cache-Control "no-cache"
+	header /sw.js Cache-Control "no-cache"
+	try_files {path} /index.html
+	file_server
+}

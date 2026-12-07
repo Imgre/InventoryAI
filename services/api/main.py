@@ -6,6 +6,10 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 from services.assignment_service.src.api.assignment_router import (
+    admin_router,
+    scan_router,
+)
+from services.assignment_service.src.api.assignment_router import (
     router as assignment_router,
 )
 from services.assignment_service.src.service.assignment_service import AssignmentService
@@ -49,6 +53,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.captures = CaptureService(uow, storage)
     register_middleware(app)
     register_error_handlers(app)
-    for router in (auth_router, assignment_router, capture_router):
+    for router in (
+        auth_router,
+        assignment_router,
+        scan_router,
+        capture_router,
+        admin_router,
+    ):
         app.include_router(router, prefix="/api/v1")
     return app

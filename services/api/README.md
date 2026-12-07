@@ -1,6 +1,6 @@
 # Локальный API
 
-Первый этап охватывает вход, текущего пользователя, проверку связи, назначения, снимки учётного состава, исходные и эталонные фото и историю назначения. Сохранённые кадры получают статус `queued`. Анализ, сканы, ручные подсчёты, находки, подтверждения, submit и review входят в следующие этапы.
+API поддерживает вход, проверку связи, назначения, снимки учётного состава, сканы, исходные и эталонные фотографии и историю назначения. Для локального запуска с мобильным приложением используйте [руководство по MVP](../../docs/mvp.md).
 
 ## Запуск
 
@@ -10,17 +10,19 @@
 python -m venv .venv
 .venv/Scripts/python.exe -m pip install -r services/api/requirements-dev.txt
 .venv/Scripts/python.exe -m infra.local_setup
+$env:INVENTORY_JWT_PEM = Get-Content .local/jwt.pem -Raw
 docker compose --env-file .local/.env -f infra/compose.yaml up -d --build
+Remove-Item Env:INVENTORY_JWT_PEM
 docker compose --env-file .local/.env -f infra/compose.yaml run --rm seed
 ```
 
-На Linux и macOS использовать `.venv/bin/python`. `infra.local_setup` создаёт в игнорируемом каталоге `.local` разные RSA-ключи для TLS и JWT и случайные пароли демоаккаунтов. Повторный вызов сохраняет существующие ключи и пароли. Compose запускает Alembic перед API и публикует HTTPS на `https://localhost:8443`. PostgreSQL и SeaweedFS доступны только внутри сети Compose. Демо-реестр содержит два ОС, восемь учётных стульев и назначение для `demo-inspector`. Тестовые аккаунты из seed предназначены для локального стенда.
+На Linux и macOS используйте `.venv/bin/python` и передайте ключ только команде `up` через `INVENTORY_JWT_PEM="$(cat .local/jwt.pem)" docker compose …`. `infra.local_setup` создаёт локальный CA, сертификат Caddy, ключ JWT и случайные пароли демоаккаунтов в игнорируемом каталоге `.local`. Compose передаёт ключ JWT в API как секрет, запускает Alembic перед API и публикует PWA и API через Caddy на `https://localhost:8443`. PostgreSQL и SeaweedFS доступны внутри сети Compose.
 
 ## Запросы
 
 ```powershell
 $local = Get-Content .local/.env -Raw | ConvertFrom-StringData
-$ca = (Resolve-Path .local/tls-cert.pem).Path
+$ca = (Resolve-Path .local/lan-ca.pem).Path
 $base = 'https://localhost:8443/api/v1'
 $body = @{ username = 'demo-inspector'; password = $local.DEMO_INSPECTOR_PASSWORD } | ConvertTo-Json -Compress
 $token = $body | curl.exe -fsS --cacert $ca -H 'Content-Type: application/json' --data-binary '@-' "$base/auth/login" | ConvertFrom-Json
@@ -35,6 +37,26 @@ curl.exe -fsS --cacert $ca -H $auth "$base/assignments/$id/snapshot"
 
 `/health` отвечает `{"status":"ok"}` с токеном и `401 UNAUTHORIZED` без него. Назначение можно создать с токеном `demo-admin` POST-запросом на `/assignments` с полями `campaign_id`, `room_id` и `user_id` из списка назначений. Успех возвращает `201` и назначение со статусом `assigned`.
 
+Для записи QR-кода демомонитора используйте следующий запрос.
+
+```powershell
+$scan = @{
+    assignment_id = $id
+    client_event_id = [guid]::NewGuid().ToString()
+    created_at_client = $null
+    capture_id = $null
+    code = 'DEMO-MONITOR'
+    code_type = 'qr'
+} | ConvertTo-Json -Compress
+$scan | curl.exe -fsS --cacert $ca -H $auth -H 'Content-Type: application/json' --data-binary '@-' "$base/observations/scans"
+```
+
+Ответ `201` содержит `id`, `client_event_id`, `assignment_id`, `created_at_server`, `match_status: "matched"` и объект `asset` с карточкой монитора. Повтор запроса с тем же телом возвращает `200` и ту же квитанцию. При неизвестном коде `match_status` равен `unknown`, а `asset` равен `null`.
+
+Для Data Matrix клиент передаёт `code_type: "datamatrix"` и считанное значение в `code`. Сопоставление использует те же поля реестра, что и QR.
+
+Журнал администратора получает данные через `GET /api/v1/admin/activity?kind=scan&q=demo-inspector&page=1`. Записи упорядочены по времени приёма сервером. В ответе есть счётчики, размер страницы и массив `items`. Для фото укажите `kind=photo`. Оригинал открывается через `/api/v1/photos/{capture_id}` с токеном администратора.
+
 Для загрузки подставить путь к своему JPEG. Для PNG заменить MIME-тип на `image/png`.
 
 ```powershell
@@ -46,7 +68,7 @@ curl.exe -fsS --cacert $ca -H $auth "$base/photos/$($receipt.id)" -o received.jp
 curl.exe -fsS --cacert $ca -H $auth "$base/assignments/$id/history"
 ```
 
-Первая отправка возвращает `201` и квитанцию со статусом `queued`. Повтор с тем же `client_capture_id` и телом возвращает `200` и тот же серверный ID. Если данные изменились, сервер отвечает `409`. История включает создание назначения и приём каждого уникального кадра.
+Первая отправка возвращает `201` и квитанцию со статусом `completed`, полями `sha256`, `phash` и `uniqueness`. Повтор с тем же `client_capture_id` и телом возвращает `200` и прежнюю квитанцию. Если данные изменились, сервер отвечает `409`. Каждая принятая фотография отражается в истории.
 
 ## Код и проверки
 
@@ -83,7 +105,7 @@ services/
 docker compose --env-file .local/.env -f infra/compose.yaml logs api | Select-String -SimpleMatch '<request_id>' -Context 0,40
 ```
 
-`alembic/versions/0001_initial_inventory_and_captures.py` создаёт реестр, назначения, снимки, кадры и аудит. Интеграционные тесты поднимают отдельную схему PostgreSQL и временный S3-бакет для каждого теста.
+`0001` создаёт реестр, назначения, снимки, кадры и аудит. `0002` добавляет pHash, результат проверки фото и ключ идемпотентности для событий сканирования. Интеграционные тесты поднимают отдельную схему PostgreSQL и временный S3-бакет для каждого теста.
 
 ```powershell
 .venv/Scripts/python.exe tests/contracts/validate_contracts.py
@@ -92,4 +114,4 @@ docker compose --env-file .local/.env -f infra/compose.yaml logs api | Select-St
 docker compose --env-file .local/.env -f infra/compose.yaml run --build --rm test
 ```
 
-Для рабочего сервера нужен сертификат, которому доверяют телефоны. Локальный конфиг использует самоподписанный сертификат и один процесс API с лимитом попыток входа на IP. Решения об окне challenge, доступе контролёра и пределах загрузки описаны в [ADR-0001](../../docs/adr/ADR-0001-api-bootstrap.md).
+Caddy завершает TLS и передаёт запросы одному процессу API с лимитом попыток входа на IP. Процедура установки доверенного локального CA описана в [руководстве по MVP](../../docs/mvp.md).

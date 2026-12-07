@@ -98,6 +98,19 @@ describe("OfflineSyncEngine", () => {
     vi.restoreAllMocks();
   });
 
+  it("recognizes an empty or fully uploaded queue without probing the server", async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const engine = createEngine(store, fetcher);
+    expect((await engine.syncOnce()).state).toBe("idle");
+
+    await store.enqueueCapture(captureInput());
+    await store.transitionCapture(CAPTURE_ID, { status: "uploading" });
+    await store.transitionCapture(CAPTURE_ID, { status: "uploaded", server_id: SERVER_ID });
+
+    expect((await engine.syncOnce()).state).toBe("completed");
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("uploads a photo as multipart and saves the server receipt", async () => {
     await store.enqueueCapture(captureInput());
     const calls: Array<{ url: string; init: RequestInit }> = [];
@@ -139,20 +152,49 @@ describe("OfflineSyncEngine", () => {
     expect(saved).toMatchObject({ status: "uploaded", server_capture_id: SERVER_ID });
   });
 
-  it("leaves dependent events in the queue until event endpoints are available", async () => {
+  it("saves a scan receipt and maps the uploaded photo ID into the scan", async () => {
     await store.enqueueCapture(captureInput());
     await store.enqueueEvent(eventInput());
-    const fetcher: typeof fetch = async (input) =>
-      String(input).endsWith("/health")
-        ? jsonResponse({ status: "ok" })
-        : jsonResponse(receipt(), 201);
+    const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+      if (String(input).endsWith("/health")) return jsonResponse({ status: "ok" });
+      if (String(input).endsWith("/captures")) return jsonResponse(receipt(), 201);
+      expect(String(input)).toBe(`${API_BASE_URL}/observations/scans`);
+      expect(JSON.parse(String(init?.body))).toMatchObject({
+        client_event_id: EVENT_ID, capture_id: SERVER_ID, code_type: "barcode",
+      });
+      return jsonResponse({
+        id: SERVER_ID, client_event_id: EVENT_ID, assignment_id: ASSIGNMENT_ID,
+        created_at_server: FIXED_NOW.toISOString(), match_status: "unknown", asset: null,
+      }, 201);
+    });
 
     const result = await createEngine(store, fetcher).syncOnce();
     const event = await store.getEvent(EVENT_ID);
 
-    expect(result).toMatchObject({ state: "partial", uploadedCaptures: 1, waitingEvents: 1 });
-    expect(event?.status).toBe("pending");
-    expect(event?.capture_client_ids).toEqual([CAPTURE_ID]);
+    expect(result).toMatchObject({ state: "completed", uploadedCaptures: 1, uploadedScans: 1, waitingEvents: 0 });
+    expect(event).toMatchObject({
+      status: "uploaded", server_event_id: SERVER_ID, capture_client_ids: [CAPTURE_ID],
+      scan_receipt: { match_status: "unknown", asset: null },
+    });
+  });
+
+  it("keeps an independent scan pending during a lost connection and replays its ID", async () => {
+    await store.enqueueEvent({ ...eventInput(), capture_client_ids: [] });
+    const offline = createEngine(store, async () => { throw new Error("offline"); });
+    expect((await offline.syncOnce()).state).toBe("offline");
+    expect((await store.getEvent(EVENT_ID))?.status).toBe("pending");
+
+    const online = createEngine(store, async (input, init) => {
+      if (String(input).endsWith("/health")) return jsonResponse({ status: "ok" });
+      expect(JSON.parse(String(init?.body)).client_event_id).toBe(EVENT_ID);
+      return jsonResponse({
+        id: SERVER_ID, client_event_id: EVENT_ID, assignment_id: ASSIGNMENT_ID,
+        created_at_server: FIXED_NOW.toISOString(), match_status: "matched",
+        asset: { id: SERVER_ID, name: "Monitor", inventory_number: "INV-204-01" },
+      }, 200);
+    });
+    expect((await online.syncOnce()).uploadedScans).toBe(1);
+    expect((await store.getEvent(EVENT_ID))?.scan_receipt?.asset?.name).toBe("Monitor");
   });
 
   it("stores a 409 as a permanent failure and does not retry it", async () => {
@@ -281,6 +323,35 @@ describe("OfflineSyncEngine", () => {
     });
   });
 
+  it("sends a linked scan queued during an active photo upload", async () => {
+    await store.enqueueCapture(captureInput());
+    vi.stubGlobal("window", new EventTarget());
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/health")) return jsonResponse({ status: "ok" });
+      if (url.endsWith("/captures")) {
+        await store.enqueueEvent(eventInput());
+        return jsonResponse(receipt(), 201);
+      }
+      expect(JSON.parse(String(init?.body))).toMatchObject({ capture_id: SERVER_ID });
+      return jsonResponse({
+        id: SERVER_ID, client_event_id: EVENT_ID, assignment_id: ASSIGNMENT_ID,
+        created_at_server: FIXED_NOW.toISOString(), match_status: "unknown", asset: null,
+      }, 201);
+    };
+    const engine = createEngine(store, fetcher, { retryBaseMs: 10 });
+    try {
+      engine.start();
+      await vi.waitFor(async () => {
+        await expect(store.getEvent(EVENT_ID)).resolves.toMatchObject({ status: "uploaded" });
+      });
+    } finally {
+      engine.stop();
+      await engine.drain();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("pauses when the health endpoint reports an expired session", async () => {
     await store.enqueueCapture(captureInput());
     const fetcher = vi.fn<typeof fetch>(async () =>
@@ -366,13 +437,13 @@ describe("OfflineSyncEngine", () => {
 
   it("recovers an upload left in progress by a closed app", async () => {
     await store.enqueueCapture(captureInput());
-    await store.transitionCapture(CAPTURE_ID, { status: "uploading" });
+    const interrupted = await store.transitionCapture(CAPTURE_ID, { status: "uploading" });
     const fetcher: typeof fetch = async (input) =>
       String(input).endsWith("/health")
         ? jsonResponse({ status: "ok" })
         : jsonResponse(receipt(), 200);
     const engine = createEngine(store, fetcher, {
-      now: () => new Date(FIXED_NOW.getTime() + 5 * 60_000),
+      now: () => new Date(Date.parse(interrupted.updated_at) + 5 * 60_000),
     });
 
     const result = await engine.syncOnce();

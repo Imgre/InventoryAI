@@ -1,0 +1,13 @@
+{
+  "appId": "local.inventoryai.demo",
+  "appName": "InventoryAI",
+  "webDir": "dist",
+  "server": {
+    "cleartext": true
+  },
+  "plugins": {
+    "CapacitorHttp": {
+      "enabled": true
+    }
+  }
+}

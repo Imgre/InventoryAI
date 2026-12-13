@@ -8,7 +8,8 @@ class User(Identified, Base):
     __tablename__ = "users"
     __table_args__ = (
         CheckConstraint(
-            "role IN ('admin', 'inspector', 'reviewer')", name="ck_users_role"
+            "role IN ('admin', 'inspector', 'reviewer', 'registry_reader', 'registry_editor')",
+            name="ck_users_role",
         ),
     )
 

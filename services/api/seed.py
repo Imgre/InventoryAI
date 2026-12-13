@@ -28,6 +28,10 @@ def main() -> None:
         "demo-other": ("inspector", os.environ["DEMO_OTHER_PASSWORD"]),
         "demo-reviewer": ("reviewer", os.environ["DEMO_REVIEWER_PASSWORD"]),
     }
+    for suffix in ("reader", "editor"):
+        password = os.getenv(f"DEMO_REGISTRY_{suffix.upper()}_PASSWORD")
+        if password:
+            accounts[f"demo-{suffix}"] = (f"registry_{suffix}", password)
     if len({password for _, password in accounts.values()}) != len(accounts) or any(
         len(password) < 16 for _, password in accounts.values()
     ):
@@ -67,6 +71,17 @@ def main() -> None:
                         floor=1,
                         code="101",
                         name="Учебная",
+                    )
+                )
+                db.flush()
+            if db.get(Room, demo_id("second-room")) is None:
+                db.add(
+                    Room(
+                        id=demo_id("second-room"),
+                        building_id=demo_id("building"),
+                        floor=1,
+                        code="102",
+                        name="Лаборатория",
                     )
                 )
                 db.flush()

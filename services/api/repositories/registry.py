@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..models import Asset, AssetPhoto, Campaign, LowValueGroup, Room, User
+from ..models.registry import AssetMovement, Building
 
 
 class RegistryRepository:
@@ -51,3 +52,33 @@ class RegistryRepository:
 
     def photo(self, id: UUID) -> AssetPhoto | None:
         return self.session.get(AssetPhoto, id)
+
+    def all_assets(self):
+        return self.session.scalars(select(Asset).order_by(Asset.inventory_number))
+
+    def rooms(self):
+        return self.session.execute(
+            select(Room, Building.name)
+            .join(Building)
+            .order_by(Building.name, Room.code)
+        )
+
+    def movements(self):
+        return self.session.execute(
+            select(AssetMovement, User.username)
+            .join(User)
+            .order_by(AssetMovement.created_at_server.desc())
+        )
+
+    def asset(self, id: UUID, *, lock: bool = False) -> Asset | None:
+        return self.session.get(Asset, id, with_for_update=lock)
+
+    def transfer(self, asset: Asset, room_id: UUID, actor_id: UUID) -> None:
+        self.session.add(
+            AssetMovement(
+                asset_id=asset.id,
+                from_room_id=asset.room_id,
+                to_room_id=room_id,
+                actor_id=actor_id,
+            )
+        )

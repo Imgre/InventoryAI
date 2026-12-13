@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from sqlalchemy import Select, func, or_, select
+from sqlalchemy import Select, false, func, or_, select
 from sqlalchemy.orm import Session
 
 from ..models import Assignment, AuditEvent, ExpectedSnapshot
@@ -15,7 +15,7 @@ def scope(query: Select, actor: User) -> Select:
         return query.where(Assignment.user_id == actor.id)
     if actor.role == "reviewer":
         return query.where(Assignment.status.in_(("submitted", "reviewed")))
-    return query
+    return query if actor.role == "admin" else query.where(false())
 
 
 class AssignmentRepository:

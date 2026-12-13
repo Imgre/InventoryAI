@@ -152,6 +152,23 @@ describe("OfflineSyncEngine", () => {
     expect(saved).toMatchObject({ status: "uploaded", server_capture_id: SERVER_ID });
   });
 
+  it.each([true, false])("validates finding receipts before removing from queue (%s)", async (valid) => {
+    const payload = {
+      assignment_id: ASSIGNMENT_ID, client_event_id: EVENT_ID, created_at_client: null,
+      capture_id: null, asset_id: null, kind: "extra" as const, comment: "Chair",
+    };
+    await store.enqueueEvent({ event_kind: "finding", assignment_id: ASSIGNMENT_ID, client_event_id: EVENT_ID, payload });
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).endsWith("/health")) return jsonResponse({ status: "ok" });
+      expect(String(url)).toBe(API_BASE_URL + "/findings");
+      expect(JSON.parse(String(init?.body))).toEqual(payload);
+      return jsonResponse({ id: SERVER_ID, client_event_id: valid ? EVENT_ID : CAPTURE_ID,
+        assignment_id: ASSIGNMENT_ID, created_at_server: FIXED_NOW.toISOString() });
+    });
+    await createEngine(store, fetcher).syncOnce();
+    expect((await store.getEvent(EVENT_ID))?.status).toBe(valid ? "uploaded" : "failed_retryable");
+  });
+
   it("saves a scan receipt and maps the uploaded photo ID into the scan", async () => {
     await store.enqueueCapture(captureInput());
     await store.enqueueEvent(eventInput());

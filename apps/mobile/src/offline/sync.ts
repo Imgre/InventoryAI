@@ -5,6 +5,7 @@ import type {
   EventOutboxRecord,
   OutboxFailure,
   OutboxRecord,
+  FindingDTO,
   ScanDTO,
   ScanReceiptDTO,
   StatusUpdate,
@@ -249,7 +250,7 @@ function isRetryDue(record: OutboxRecord, now: Date): boolean {
 }
 
 function supported(record: OutboxRecord): boolean {
-  return record.kind === "capture" || record.event_kind === "scan";
+  return record.kind === "capture" || record.event_kind === "scan" || record.event_kind === "finding";
 }
 
 const UNFINISHED_OUTBOX = { statuses: ["pending", "uploading", "failed_retryable", "failed_permanent"] } as const;
@@ -538,12 +539,13 @@ export class OfflineSyncEngine {
     return validateReceipt(body, capture);
   }
 
-  private async uploadScan(
+  private async uploadEvent(
     event: EventOutboxRecord, captureId: string | null, token: string,
-  ): Promise<ScanReceiptDTO> {
-    const scan = event.payload as ScanDTO;
+  ): Promise<ScanReceiptDTO | Pick<ScanReceiptDTO, "id">> {
+    const finding = event.event_kind === "finding";
+    const scan = event.payload as ScanDTO | FindingDTO;
     const response = await this.request(
-      apiUrl(this.options.apiBaseUrl, "/observations/scans"),
+      apiUrl(this.options.apiBaseUrl, finding ? "/findings" : "/observations/scans"),
       {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -558,13 +560,13 @@ export class OfflineSyncEngine {
       receipt.client_event_id !== event.client_event_id ||
       receipt.assignment_id !== event.assignment_id ||
       !receipt.created_at_server || !Number.isFinite(Date.parse(receipt.created_at_server)) ||
-      (receipt.match_status === "matched"
+      (!finding && (receipt.match_status === "matched"
         ? !receipt.asset?.id || !receipt.asset.name || !receipt.asset.inventory_number
-        : !["unknown", "ambiguous"].includes(receipt.match_status ?? "") || receipt.asset !== null)
+        : !["unknown", "ambiguous"].includes(receipt.match_status ?? "") || receipt.asset !== null))
     ) {
-      throw new SyncRequestError("INVALID_RECEIPT", "Сервер вернул некорректную квитанцию о скане.", true);
+      throw new SyncRequestError("INVALID_RECEIPT", "Сервер вернул некорректную квитанцию события.", true);
     }
-    return receipt as ScanReceiptDTO;
+    return finding ? { id: receipt.id } : receipt as ScanReceiptDTO;
   }
 
   private transition(record: OutboxRecord, update: StatusUpdate) {
@@ -697,11 +699,12 @@ export class OfflineSyncEngine {
           });
           uploadedCaptures += 1;
         } else {
-          const receipt = await this.uploadScan(claimed, captureId, token);
+          const receipt = await this.uploadEvent(claimed, captureId, token);
           await this.transition(claimed, {
-            status: "uploaded", server_id: receipt.id, scan_receipt: receipt,
+            status: "uploaded", server_id: receipt.id,
+            ...("match_status" in receipt ? { scan_receipt: receipt } : {}),
           });
-          uploadedScans += 1;
+          if (claimed.event_kind === "scan") uploadedScans += 1;
           waitingEvents -= 1;
         }
       } catch (error) {

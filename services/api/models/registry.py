@@ -4,6 +4,8 @@ from uuid import UUID
 from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
+from shared.time import utc_now
+
 from .base import Base, Identified
 
 
@@ -34,6 +36,17 @@ class Asset(Identified, Base):
     serial_number: Mapped[str | None]
     room_id: Mapped[UUID] = mapped_column(ForeignKey("rooms.id"), index=True)
     status: Mapped[str]
+    version: Mapped[int] = mapped_column(default=1, server_default="1")
+
+
+class AssetMovement(Identified, Base):
+    __tablename__ = "asset_movements"
+
+    asset_id: Mapped[UUID] = mapped_column(ForeignKey("assets.id"), index=True)
+    from_room_id: Mapped[UUID] = mapped_column(ForeignKey("rooms.id"))
+    to_room_id: Mapped[UUID] = mapped_column(ForeignKey("rooms.id"))
+    actor_id: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at_server: Mapped[datetime] = mapped_column(default=utc_now)
 
 
 class AssetPhoto(Identified, Base):

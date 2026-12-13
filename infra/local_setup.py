@@ -158,6 +158,8 @@ def main() -> None:
             "DEMO_INSPECTOR_PASSWORD",
             "DEMO_OTHER_PASSWORD",
             "DEMO_REVIEWER_PASSWORD",
+            "DEMO_REGISTRY_READER_PASSWORD",
+            "DEMO_REGISTRY_EDITOR_PASSWORD",
         )
         env_file.write_text(
             "".join(f"{name}={token_urlsafe(32)}\n" for name in secret_names),

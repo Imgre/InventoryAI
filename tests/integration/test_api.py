@@ -104,6 +104,8 @@ def system(credentials):
                     ("inspector", "inspector"),
                     ("other", "inspector"),
                     ("reviewer", "reviewer"),
+                    ("editor", "registry_editor"),
+                    ("reader", "registry_reader"),
                 )
             }
             building = models.Building(address="Test", name="Test building")
@@ -660,3 +662,94 @@ def test_admin_activity_reads_data_matrix_and_photos_with_access_and_search(syst
         "uniqueness": "unique",
     }
     assert client.get(f"/api/v1/photos/{photo['id']}", headers=admin).content == png()
+
+
+def test_registry_and_findings(system):
+    client, engine, _, _, room, asset, reference, password = system
+    aid, inspector = assigned(system)
+    editor, reader, other, admin = [
+        login(client, name, password) for name in ("editor", "reader", "other", "admin")
+    ]
+    path = "/api/v1/admin/registry"
+    url = f"{path}/{asset.id}"
+    with Session(engine) as db:
+        target = models.Room(
+            building_id=room.building_id, floor=2, code="202", name="Lab"
+        )
+        db.add(target)
+        db.commit()
+        target_id = str(target.id)
+    for actor in (reader, editor):
+        assert client.get("/api/v1/assignments", headers=actor).json() == []
+        for route in (
+            "admin/activity",
+            f"assignments/{aid}/history",
+            f"assignments/{aid}/snapshot",
+            f"photos/{reference.id}",
+        ):
+            assert client.get("/api/v1/" + route, headers=actor).status_code in (
+                403,
+                404,
+            )
+    assert client.get(path, headers=inspector).status_code == 403
+    result = client.get(path, headers=reader)
+    validate_response(result, "admin/registry")
+    body = result.json()["assets"][0]
+    del body["id"]
+    body.update(room_id=target_id, name="New monitor")
+    assert client.post(url, headers=reader, json=body).status_code == 403
+    assert (
+        client.post(
+            url, headers=admin, json={**body, "room_id": str(uuid4())}
+        ).status_code
+        == 404
+    )
+    response = client.post(url, headers=editor, json=body)
+    assert response.status_code == 200
+    validate_response(response, "admin/registry/{id}")
+    assert client.post(url, headers=editor, json=body).status_code == 409
+    assert (
+        client.post(
+            url, headers=admin, json={**body, "version": 2, "name": "Renamed"}
+        ).status_code
+        == 200
+    )
+    registry = client.get(path, headers=reader).json()
+    assert len(registry["movements"]) == 1
+    assert registry["movements"][0]["from_room_id"] == str(room.id)
+    snapshot = client.get(
+        f"/api/v1/assignments/{aid}/snapshot", headers=inspector
+    ).json()
+    assert snapshot["assets"][0]["name"] == asset.name
+    finding = {
+        "assignment_id": aid,
+        "client_event_id": str(uuid4()),
+        "created_at_client": None,
+        "capture_id": None,
+        "asset_id": None,
+        "kind": "extra",
+        "comment": "Chair",
+    }
+    for actor in (other, editor, admin):
+        assert (
+            client.post("/api/v1/findings", headers=actor, json=finding).status_code
+            == 403
+        )
+    for status in (201, 200):
+        response = client.post("/api/v1/findings", headers=inspector, json=finding)
+        assert response.status_code == status
+        validate_response(response, "findings")
+    assert (
+        client.post(
+            "/api/v1/findings",
+            headers=inspector,
+            json={**finding, "comment": "Changed"},
+        ).status_code
+        == 409
+    )
+    events = client.get(f"/api/v1/assignments/{aid}/history", headers=inspector).json()[
+        "events"
+    ]
+    assert [
+        e["payload"]["finding"] for e in events if e["event_type"] == "finding_recorded"
+    ] == [finding]

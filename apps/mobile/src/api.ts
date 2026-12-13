@@ -36,7 +36,7 @@ function parseServer(address: string) {
 export interface Session {
   id: string;
   username: string;
-  role: "admin" | "inspector" | "reviewer";
+  role: "admin" | "registry_reader" | "registry_editor" | "inspector" | "reviewer";
   token: string;
 }
 

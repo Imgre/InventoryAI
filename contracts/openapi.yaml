@@ -9,6 +9,38 @@ servers:
 security:
 - bearerAuth: []
 paths:
+  /api/v1/admin/registry:
+    get:
+      operationId: getRegistry
+      responses:
+        '200':
+          description: Assets, rooms and recorded transfers for registry readers, editors and admins
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Registry'}
+        '401': &registryAuth {description: Authentication required}
+        '403': &registryDenied {description: Insufficient registry privileges}
+  /api/v1/admin/registry/{id}:
+    post:
+      operationId: editAsset
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AssetEdit'}
+      responses:
+        '200':
+          description: Updated by registry editor or admin
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RegistryAsset'}
+        '401': *registryAuth
+        '403': *registryDenied
+        '404': {description: Unknown room or asset}
+        '409': {description: Duplicate inventory number or stale version}
+        '422': {description: Invalid data}
   /api/v1/admin/activity:
     get:
       operationId: listAdminActivity
@@ -1156,6 +1188,8 @@ components:
           - admin
           - inspector
           - reviewer
+          - registry_reader
+          - registry_editor
       required:
       - id
       - username
@@ -1683,3 +1717,46 @@ components:
       required:
       - assignment_id
       - events
+    AssetEdit:
+      type: object
+      additionalProperties: false
+      required: [inventory_number, name, category, model, serial_number, room_id, version]
+      properties: &editFields
+        inventory_number: &registryText {type: string, pattern: '\S', maxLength: 255}
+        name: *registryText
+        category: {enum: [chair, table, monitor, computer, projector, printer, other]}
+        model: &optionalText {type: [string, 'null'], maxLength: 255}
+        serial_number: *optionalText
+        room_id: *id001
+        version: {type: integer, minimum: 1}
+    RegistryAsset:
+      type: object
+      additionalProperties: false
+      required: [id, inventory_number, name, category, model, serial_number, room_id, version]
+      properties:
+        <<: *editFields
+        id: *id001
+    Registry:
+      type: object
+      required: [rooms, assets, movements]
+      properties:
+        rooms:
+          type: array
+          items:
+            type: object
+            required: [id, label]
+            properties: {id: *id001, label: *id002}
+        assets:
+          type: array
+          items: {$ref: '#/components/schemas/RegistryAsset'}
+        movements:
+          type: array
+          items:
+            type: object
+            required: [asset_id, from_room_id, to_room_id, employee, created_at_server]
+            properties:
+              asset_id: *id001
+              from_room_id: *id001
+              to_room_id: *id001
+              employee: *id002
+              created_at_server: *id005

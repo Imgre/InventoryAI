@@ -1,10 +1,15 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import { ArrowLeft, Box, Camera, QrCode, Upload } from "lucide-react";
-import { api, isAndroidApp, message } from "../api";
+import { api, isAndroidApp, matchInSnapshot, message } from "../api";
 import PhotoCamera from "../components/PhotoCamera";
-import type { AssignmentDTO, ScanDTO, SnapshotDTO } from "../offline";
+import type { AssignmentDTO, FindingDTO, ScanDTO, ScanReceiptDTO, SnapshotDTO } from "../offline";
 import { uploadStatus, useRoomOutbox, useWorkspace } from "../workspace";
+
+type HistoryEvent = {
+  event_type: string;
+  payload: { finding?: FindingDTO; asset?: ScanReceiptDTO["asset"]; match_status?: string };
+};
 
 const PAGE_SIZE = 50;
 
@@ -23,6 +28,60 @@ function RoomContent({ id }: { id: string }) {
   const [assetLimit, setAssetLimit] = useState(PAGE_SIZE);
   const [recordLimit, setRecordLimit] = useState(PAGE_SIZE);
   const records = useRoomOutbox(id);
+  const [history, setHistory] = useState<HistoryEvent[]>([]);
+  const [localOnly, setLocalOnly] = useState(false);
+  const { state } = useLocation();
+  const [extra, setExtra] = useState<string>(state?.extraCode ?? "");
+
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      void api<{ events: HistoryEvent[] }>(`/assignments/${id}/history`, session.token)
+        .then(data => {
+          if (active) { setHistory(data.events); setLocalOnly(false); }
+        }).catch(() => { if (active) setLocalOnly(true); });
+    };
+    load();
+    window.addEventListener("online", load);
+    return () => { active = false; window.removeEventListener("online", load); };
+  }, [id, session.token]);
+
+  const found = new Set<string>();
+  const extras = new Map<string, string>();
+  for (const { event_type, payload } of history) {
+    if (event_type === "scan_recorded" && payload.match_status === "matched" && payload.asset)
+      found.add(payload.asset.id);
+    if (event_type === "finding_recorded" && payload.finding)
+      extras.set(payload.finding.client_event_id, payload.finding.comment);
+  }
+  for (const record of records) {
+    if (record.kind !== "event" || record.status === "failed_permanent") continue;
+    if (record.event_kind === "finding") {
+      extras.set(record.client_event_id, (record.payload as FindingDTO).comment);
+    } else if (record.event_kind === "scan") {
+      const matches = matchInSnapshot(snapshot?.assets ?? [], (record.payload as ScanDTO).code.trim());
+      const asset = record.scan_receipt ? record.scan_receipt.asset : matches.length === 1 ? matches[0] : null;
+      if (asset) found.add(asset.id);
+    }
+  }
+
+  async function addExtra() {
+    if (busy || !extra.trim()) return;
+    setBusy(true);
+    setError("");
+    try {
+      const payload: FindingDTO = {
+        assignment_id: id, client_event_id: crypto.randomUUID(), created_at_client: new Date().toISOString(),
+        kind: "extra", capture_id: null, asset_id: null, comment: extra.trim(),
+      };
+      await (await store).enqueueEvent({
+        event_kind: "finding", assignment_id: id, client_event_id: payload.client_event_id, payload,
+      });
+      setExtra("");
+      sync();
+    } catch (e) { setError(message(e)); }
+    finally { setBusy(false); }
+  }
 
   useEffect(() => {
     let active = true;
@@ -94,10 +153,26 @@ function RoomContent({ id }: { id: string }) {
         }} />}
       {snapshot && (
         <>
-          <h2>Список имущества</h2>
+          {localOnly && <p className="hint">Не удалось обновить историю. Показаны доступные на устройстве записи.</p>}
+          <h2>Найдено по списку · {found.size} из {snapshot.assets.length}</h2>
+          {snapshot.assets.filter(a => found.has(a.id)).map(a => (
+            <article key={a.id} className="card">
+              <h3>{a.name}</h3><p className="mono">{a.inventory_number}</p>
+            </article>
+          ))}
+          <h2>Найдено вне списка · {extras.size}</h2>
+          {Array.from(extras, ([key, text]) => <article key={key} className="card">{text}</article>)}
+          {canRecord && <form className="card list" onSubmit={e => { e.preventDefault(); void addExtra(); }}>
+            <label htmlFor="extra">Что нашли вне списка?</label>
+            <input id="extra" autoFocus={Boolean(state?.extraCode)} value={extra} disabled={busy} maxLength={1200}
+              onChange={e => setExtra(e.target.value)} placeholder="Например, монитор Dell, № 1842" />
+            <button type="submit" className="btn btn-secondary" disabled={busy || !extra.trim()}>Добавить находку</button>
+            <p>Находка сохранится в задании. Реестр останется без изменений.</p>
+          </form>}
+          <h2>Осталось проверить · {snapshot.assets.length - found.size}</h2>
           {snapshot.assets.length === 0 && <p>В реестре помещения нет объектов с номерами.</p>}
           <div className="list">
-            {snapshot.assets.slice(0, assetLimit).map((asset) => (
+            {snapshot.assets.filter(a => !found.has(a.id)).slice(0, assetLimit).map((asset) => (
               <article className="card media-card" key={asset.id}>
                 <span className="media-icon"><Box size={20} aria-hidden="true" /></span>
                 <div className="media-body">
@@ -108,7 +183,7 @@ function RoomContent({ id }: { id: string }) {
                 </div>
               </article>
             ))}
-            {snapshot.assets.length > assetLimit && (
+            {snapshot.assets.length - found.size > assetLimit && (
               <button type="button" className="btn btn-secondary" onClick={() => setAssetLimit(assetLimit + PAGE_SIZE)}>
                 Показать ещё имущество
               </button>
@@ -126,7 +201,8 @@ function RoomContent({ id }: { id: string }) {
             {records.slice(0, recordLimit).map((record) => (
               <li className="card" key={record.kind === "capture" ? record.client_capture_id : record.client_event_id}>
                 <h3>{record.kind === "capture" ? "Фотография" : record.scan_receipt?.asset?.name ??
-                  (record.event_kind === "scan" ? (record.payload as ScanDTO).code : "Событие")}</h3>
+                  (record.event_kind === "scan" ? (record.payload as ScanDTO).code :
+                    record.event_kind === "finding" ? (record.payload as FindingDTO).comment : "Событие")}</h3>
                 <p>{uploadStatus(record)}</p>
               </li>
             ))}

@@ -13,12 +13,19 @@ from services.api.schemas import (
     AdminPhoto,
     AdminScan,
     Asset,
+    AssetEdit,
     Assignment,
     AuditEvent,
     Challenge,
     CreateAssignment,
+    Finding,
     Group,
     History,
+    Movement,
+    Receipt,
+    Registry,
+    RegistryAsset,
+    RegistryRoom,
     Scan,
     ScanReceipt,
     Snapshot,
@@ -40,7 +47,24 @@ def scan_receipt(event: models.AuditEvent) -> ScanReceipt:
     )
 
 
-def replay_scan(event: models.AuditEvent, body: Scan) -> ScanReceipt:
+def finding_receipt(event: models.AuditEvent) -> Receipt:
+    return Receipt(
+        id=event.id,
+        client_event_id=event.payload["finding"]["client_event_id"],
+        assignment_id=event.entity_id,
+        created_at_server=event.created_at_server,
+    )
+
+
+def replay_event(
+    event: models.AuditEvent, body: Scan | Finding
+) -> ScanReceipt | Receipt:
+    if isinstance(body, Finding):
+        if event.event_type != "finding_recorded" or event.payload[
+            "finding"
+        ] != body.model_dump(mode="json"):
+            raise ApiError(409, "Событие уже отправлено с другими данными.")
+        return finding_receipt(event)
     if event.event_type != "scan_recorded" or event.payload["scan"] != body.model_dump(
         mode="json"
     ):
@@ -53,6 +77,8 @@ def replay_scan(event: models.AuditEvent, body: Scan) -> ScanReceipt:
 def require_assignment(
     uow: UnitOfWork, actor: User, id: UUID, *, lock: bool = False
 ) -> models.Assignment:
+    if actor.role not in ("admin", "inspector", "reviewer"):
+        raise ApiError(403, "Задания недоступны для этой роли.")
     assignment = uow.assignments.get(id, lock=lock)
     if assignment is None:
         raise ApiError(404, "Задание не найдено.")
@@ -67,9 +93,63 @@ class AssignmentService:
     def __init__(self, uow: UoWFactory):
         self.uow = uow
 
-    def record_scan(self, actor: User, body: Scan) -> tuple[ScanReceipt, bool]:
+    def registry(self, actor: User) -> Registry:
+        if actor.role not in ("admin", "registry_reader", "registry_editor"):
+            raise ApiError(403, "Нет доступа к реестру.")
+        with self.uow() as uow:
+            return Registry(
+                assets=[
+                    RegistryAsset.model_validate(a) for a in uow.registry.all_assets()
+                ],
+                rooms=[
+                    RegistryRoom(id=r.id, label=f"{building} · {r.code} — {r.name}")
+                    for r, building in uow.registry.rooms()
+                ],
+                movements=[
+                    Movement(
+                        asset_id=m.asset_id,
+                        from_room_id=m.from_room_id,
+                        to_room_id=m.to_room_id,
+                        employee=username,
+                        created_at_server=m.created_at_server,
+                    )
+                    for m, username in uow.registry.movements()
+                ],
+            )
+
+    def edit_asset(self, actor: User, id: UUID, body: AssetEdit) -> RegistryAsset:
+        if actor.role not in ("admin", "registry_editor"):
+            raise ApiError(403, "Нет права редактировать реестр.")
+        with self.uow() as uow:
+            asset = uow.registry.asset(id, lock=True)
+            if asset is None or uow.registry.room(body.room_id) is None:
+                raise ApiError(404, "Объект или помещение не найдено.")
+            if body.version != asset.version:
+                raise ApiError(
+                    409, "Карточка изменилась. Обновите реестр и проверьте данные."
+                )
+            if body.room_id != asset.room_id:
+                uow.registry.transfer(asset, body.room_id, actor.id)
+            asset.room_id = body.room_id
+            asset.inventory_number = body.inventory_number.strip()
+            asset.name = body.name.strip()
+            asset.category = body.category
+            asset.model = (body.model or "").strip() or None
+            asset.serial_number = (body.serial_number or "").strip() or None
+            asset.version += 1
+            try:
+                uow.commit()
+            except IntegrityError as exc:
+                if getattr(exc.orig, "sqlstate", None) != "23505":
+                    raise
+                raise ApiError(409, "Инвентарный номер уже занят.") from exc
+            return RegistryAsset.model_validate(asset)
+
+    def record_event(
+        self, actor: User, body: Scan | Finding
+    ) -> tuple[ScanReceipt | Receipt, bool]:
         if actor.role != "inspector":
-            raise ApiError(403, "Фиксировать сканы может только инспектор.")
+            raise ApiError(403, "Фиксировать наблюдения может только инспектор.")
         try:
             with self.uow() as uow:
                 assignment = require_assignment(
@@ -79,7 +159,7 @@ class AssignmentService:
                     actor.id, body.client_event_id
                 )
                 if existing is not None:
-                    return replay_scan(existing, body), False
+                    return replay_event(existing, body), False
                 if assignment.status not in ("assigned", "in_progress"):
                     raise ApiError(409, "Задание уже передано на сверку.")
                 if body.capture_id is not None:
@@ -89,6 +169,27 @@ class AssignmentService:
                 snapshot = uow.assignments.snapshot(assignment.id)
                 if snapshot is None:
                     raise ApiError(404, "Учётный состав задания не найден.")
+                if isinstance(body, Finding):
+                    if (
+                        not body.comment.strip()
+                        and body.asset_id is None
+                        and body.capture_id is None
+                    ):
+                        raise ApiError(422, "Опишите найденный предмет.")
+                    if body.asset_id is not None and not any(
+                        a["id"] == str(body.asset_id) for a in snapshot.assets
+                    ):
+                        raise ApiError(404, "Объект не входит в задание.")
+                    event = uow.assignments.audit(
+                        assignment.id,
+                        actor.id,
+                        "finding_recorded",
+                        {"finding": body.model_dump(mode="json")},
+                        client_event_id=body.client_event_id,
+                    )
+                    assignment.status = "in_progress"
+                    uow.commit()
+                    return finding_receipt(event), True
                 code = body.code.strip()
                 matches = [
                     asset
@@ -118,7 +219,7 @@ class AssignmentService:
                 )
                 if existing is None:
                     raise
-                return replay_scan(existing, body), False
+                return replay_event(existing, body), False
 
     def list(self, actor: User) -> list[Assignment]:
         with self.uow() as uow:

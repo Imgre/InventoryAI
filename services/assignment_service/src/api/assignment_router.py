@@ -7,9 +7,14 @@ from services.api.dependencies import Actor, Assignments
 from services.api.schemas import (
     ActivityKind,
     AdminActivity,
+    AssetEdit,
     Assignment,
     CreateAssignment,
+    Finding,
     History,
+    Receipt,
+    Registry,
+    RegistryAsset,
     Scan,
     ScanReceipt,
     Snapshot,
@@ -18,6 +23,29 @@ from services.api.schemas import (
 router = APIRouter(prefix="/assignments")
 scan_router = APIRouter()
 admin_router = APIRouter(prefix="/admin")
+
+
+@admin_router.get("/registry", operation_id="getRegistry")
+def registry(actor: Actor, service: Assignments) -> Registry:
+    return service.registry(actor)
+
+
+@admin_router.post("/registry/{id}", operation_id="editAsset")
+def edit_asset(
+    id: UUID, body: AssetEdit, actor: Actor, service: Assignments
+) -> RegistryAsset:
+    return service.edit_asset(actor, id, body)
+
+
+@scan_router.post("/findings", status_code=201, operation_id="recordFinding")
+def record_finding(
+    body: Finding, actor: Actor, service: Assignments, response: Response
+) -> Receipt:
+    receipt, created = service.record_event(actor, body)
+    if not created:
+        response.status_code = 200
+    assert isinstance(receipt, Receipt)
+    return receipt
 
 
 @admin_router.get("/activity", operation_id="listAdminActivity")
@@ -38,7 +66,8 @@ def record_scan(
     service: Assignments,
     response: Response,
 ) -> ScanReceipt:
-    receipt, created = service.record_scan(actor, body)
+    receipt, created = service.record_event(actor, body)
+    assert isinstance(receipt, ScanReceipt)
     if not created:
         response.status_code = 200
     return receipt

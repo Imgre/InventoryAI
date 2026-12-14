@@ -215,6 +215,11 @@ export default function Scanner() {
           ) : (receipt || localMatches) && (
             <p>{ambiguous ? "В реестре найдено несколько объектов с этим кодом." : "Код не найден в реестре помещения."}</p>
           )}
+          {!asset && !ambiguous && (receipt || localMatches) && (
+            <Link className="btn btn-secondary" to={`/room/${id}#extra`} state={{ extraCode: scan.code }}>
+              Отметить вне списка
+            </Link>
+          )}
           {!error && <p role="status" className={`status ${saved?.status === "uploaded" ? "status-good"
             : saved?.status === "failed_permanent" ? "status-bad" : "status-process"}`}>
             {saved ? uploadStatus(saved) : "Сохраняем на телефоне…"}

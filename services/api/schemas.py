@@ -12,7 +12,7 @@ from pydantic import (
     model_validator,
 )
 
-Role = Literal["admin", "inspector", "reviewer"]
+Role = Literal["admin", "inspector", "reviewer", "registry_reader", "registry_editor"]
 Category = Literal[
     "chair", "table", "monitor", "computer", "projector", "printer", "other"
 ]
@@ -216,3 +216,59 @@ class History(DTO):
 
 class Health(DTO):
     status: Literal["ok"] = "ok"
+
+
+class Finding(DTO):
+    assignment_id: UUID
+    client_event_id: UUID
+    created_at_client: (
+        Annotated[AwareDatetime, BeforeValidator(parse_client_time)] | None
+    )
+    capture_id: UUID | None
+    asset_id: UUID | None
+    kind: Literal["extra", "other_room", "unidentified"]
+    comment: str
+
+
+class Receipt(DTO):
+    id: UUID
+    client_event_id: UUID
+    assignment_id: UUID
+    created_at_server: datetime
+
+
+RegistryText = Annotated[str, Field(pattern=r"\S", max_length=255)]
+OptionalText = Annotated[str, Field(max_length=255)] | None
+
+
+class AssetEdit(DTO):
+    inventory_number: RegistryText
+    name: RegistryText
+    category: Category
+    model: OptionalText
+    serial_number: OptionalText
+    room_id: UUID
+    version: Annotated[int, Field(ge=1, strict=True)]
+
+
+class RegistryAsset(AssetEdit):
+    id: UUID
+
+
+class RegistryRoom(DTO):
+    id: UUID
+    label: str
+
+
+class Movement(DTO):
+    asset_id: UUID
+    from_room_id: UUID
+    to_room_id: UUID
+    employee: str
+    created_at_server: datetime
+
+
+class Registry(DTO):
+    assets: list[RegistryAsset]
+    rooms: list[RegistryRoom]
+    movements: list[Movement]

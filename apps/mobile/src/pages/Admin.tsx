@@ -4,6 +4,7 @@ import {
   LogOut, RefreshCw, ScanLine, Search, X,
 } from "lucide-react";
 import { api, loadPhoto, message, type Session } from "../api";
+import { Link } from "react-router-dom";
 import Brand from "../components/Brand";
 import type { AssetDTO, PhotoUniqueness, ScanDTO, ScanReceiptDTO } from "../offline";
 import { CODE_TYPE_LABELS } from "../workspace";
@@ -181,6 +182,7 @@ export default function Admin({ session, signOut }: { session: Session; signOut:
         </div>
       </div></header>
       <main className="admin-page">
+        <Link className="btn btn-secondary" to="/registry">Реестр объектов →</Link>
         <div className="page-heading toolbar">
           <div>
             <h1>Журнал инвентаризации</h1>

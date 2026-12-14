@@ -9,6 +9,7 @@ import Room from "./pages/Room";
 import Brand from "./components/Brand";
 
 const Scanner = lazy(() => import("./pages/Scanner"));
+const Registry = lazy(() => import("./pages/Registry"));
 const Admin = lazy(() => import("./pages/Admin"));
 const loadingPage = <main className="container"><p role="status">Загружаем экран…</p></main>;
 
@@ -72,6 +73,7 @@ function SignedIn({ session, signOut }: { session: Session; signOut: () => void 
 
 function App() {
   const [session, setSession] = useState(readSession);
+  const registryOnly = session?.role === "registry_reader" || session?.role === "registry_editor";
   const actions = useMemo(() => ({
     signIn: (value: Session) => { saveSession(value); setSession(value); },
     signOut: () => { saveSession(null); setSession(null); },
@@ -80,11 +82,14 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
-        <Route path="/" element={session ? <Navigate to={session.role === "admin" ? "/admin" : "/assignments"} replace /> : <Login onLogin={actions.signIn} />} />
+        <Route path="/" element={session ? <Navigate to={session.role === "admin" ? "/admin" : registryOnly ? "/registry" : "/assignments"} replace /> : <Login onLogin={actions.signIn} />} />
         <Route path="/admin" element={session?.role === "admin"
           ? <Suspense fallback={loadingPage}><Admin session={session} signOut={actions.signOut} /></Suspense>
           : <Navigate to="/" replace />} />
-        <Route element={session ? <SignedIn key={session.id} session={session} signOut={actions.signOut} /> : <Navigate to="/" replace />}>
+        <Route path="/registry" element={session && (registryOnly || session.role === "admin")
+          ? <Suspense fallback={loadingPage}><Registry session={session} signOut={actions.signOut} /></Suspense>
+          : <Navigate to="/" replace />} />
+        <Route element={session && !registryOnly ? <SignedIn key={session.id} session={session} signOut={actions.signOut} /> : <Navigate to="/" replace />}>
           <Route path="/assignments" element={<Assignments />} />
           <Route path="/room/:id" element={<Room />} />
           <Route path="/room/:id/scanner" element={<Suspense fallback={loadingPage}><Scanner /></Suspense>} />
